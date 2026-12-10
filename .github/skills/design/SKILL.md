@@ -12,7 +12,9 @@ Outcome: `artifacts/<FEATURE>.contract.yaml` is a coherent draft, or `design_sta
 ## Inputs
 
 - **Required:** `artifacts/SPEC.md`.
-- **Brownfield required:** `artifacts/<FEATURE>_PLAN.contract.yaml` with `ready_for_design: true` and `approval.status` `approved`. If that plan is missing or unapproved, stop and suggest `/understand <FEATURE>`.
+- **Read when present:** `artifacts/LEARNINGS.md`, so earlier lessons change this design.
+- **Plan, required only when the change will be sliced or the read-only pass needs more than about 12 source, config, or test files:** `artifacts/<FEATURE>_PLAN.contract.yaml` with `ready_for_design: true` and `approval.status` `approved`. If that plan is missing or unapproved, stop and suggest `/understand <FEATURE>`.
+- **Small brownfield:** no approved plan is required. Investigate read-only inside the 12-file bound and record `design.evidence_paths` on the feature contract.
 - **Optional:** `artifacts/FEATURE_SLICES.contract.yaml` and `artifacts/SYSTEM_HLD.contract.yaml`.
 - **Required for impact:** the consumer repo, read-only.
 
@@ -61,7 +63,6 @@ design:
     notes: []
   migration_and_deployment: []
 delivery:
-  delivery_profile: lite # lite | standard | heavy
   needs_db: false
   needs_api: false
   needs_tasks: false
@@ -120,9 +121,10 @@ open_questions: []
 - One unresolved material decision → record it in `open_questions`, keep `design_status: draft`, ask one question, and stop. Resume with `/design <FEATURE>`.
 - `/design <FEATURE> approved` approves the entire currently presented draft, not a stage. Accept it only when no blocking question remains and `design.compatibility.blocking` is not true.
 - Any material scope or design change after approval resets `design_status` to draft and requires approval again.
-- Set `design_status: approved` only after explicit human approval. `/tdd` must refuse otherwise.
+- Set `design_status: approved` only after explicit human approval. `/tasksplit` must refuse otherwise. The deprecated `/tdd` alias refuses too.
 - A blocking compatibility risk sets `design.compatibility.blocking` true. Keep `design_status: draft` until that flag is false or the human re-scopes the risk. An unresolved security or migration risk does the same.
-- Missing acceptance criteria → one question. Do not send the work to `/tdd` yet.
+- Missing acceptance criteria → one question. Do not send the work to `/tasksplit` yet.
+
 ## Delivery
 
 Infer the flags from confirmed intent, SPEC, brownfield evidence, and system context. Record the rationale in `delivery.notes`. Ask one question when uncertainty would change the design, and keep the rest as draft.
@@ -132,6 +134,8 @@ Infer the flags from confirmed intent, SPEC, brownfield evidence, and system con
 | `needs_db` | Persistence, entities, schema, or migrations change |
 | `needs_api` | An HTTP, RPC, event, CLI, or external integration changes |
 | `needs_tasks` | The change is safer behind an approved task queue than as one lite implement |
+
+Lite versus a queue is `delivery.needs_tasks`. A bug fix or one-task feature can use `/change` instead of this skill.
 
 ## Done when
 
@@ -147,4 +151,4 @@ Infer the flags from confirmed intent, SPEC, brownfield evidence, and system con
 
 ## Next
 
-After approval, `/tdd <FEATURE>`. `/implement` is a later invocation: lite when `delivery.needs_tasks` is false, otherwise after `/tasksplit`.
+After approval, `/tasksplit <FEATURE>`. `/implement` is a later invocation: lite when `delivery.needs_tasks` is false, otherwise after the queue is approved.

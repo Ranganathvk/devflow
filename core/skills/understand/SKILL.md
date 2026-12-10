@@ -8,7 +8,11 @@ description: >-
 
 # /understand [<FEATURE> | "description"]
 
-Outcome: `{context_dir}/<FEATURE>_PLAN.contract.yaml` is a draft plan, or ready for `/design` after the human approves it. Never chain `/design`, `/tdd`, `/tasksplit`, or `/implement` in this invocation.
+Outcome: `{context_dir}/<FEATURE>_PLAN.contract.yaml` is a draft plan, or ready for `/design` after the human approves it. Never chain `/design`, `/tasksplit`, `/implement`, or `/change` in this invocation.
+
+## When to skip
+
+Use `/change` for a bug fix or a feature that fits one task. Use `/design` directly when the read-only pass stays within about 12 files and the change is not heading to `/slice`. Use this skill when the change will be sliced or the investigation needs more than about 12 files.
 
 ## Inputs
 

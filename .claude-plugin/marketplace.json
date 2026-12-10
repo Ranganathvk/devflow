@@ -10,7 +10,7 @@
     {
       "name": "devflow",
       "source": "./core",
-      "description": "Spec-to-ship delivery loop: to-spec, grillme, understand, system-hld, slice, design, tdd, tasksplit, implement, review, learn."
+      "description": "Spec-to-ship delivery loop: to-spec, grillme, understand, system-hld, slice, design, tasksplit, implement, change, review. tdd and learn remain as deprecated aliases."
     }
   ]
 }

@@ -37,8 +37,9 @@ The framework **enforces** disciplined workflows; the **human** remains architec
 **Stage 1 — Spec alignment**
 
 - `/to-spec` — when a requirements / PRD document already exists
-- `/grillme` — interview to refine SPEC (and optional HLD/LLD)
-- `/understand` — existing codebase; targeted investigation + PLAN
+- `/grillme spec` — interview to refine SPEC. `/grillme hld` and `/grillme lld` propose only; `/system-hld` and `/design` own those files
+- `/understand` — existing codebase when the change will be sliced or needs more than about 12 files; targeted investigation + PLAN
+- `/change` — bug fix or one-task feature; one approval, then implement
 
 **Stage 2 — System shape**
 
@@ -47,15 +48,18 @@ The framework **enforces** disciplined workflows; the **human** remains architec
 
 **Stage 3 — Per vertical feature** (repeat per feature, e.g. `AUTH`)
 
-- `/design <FEATURE>` — asks what to build; classifies `needs_db` / `needs_api` / `needs_tasks`; emits DESIGN + conditional DB/API artifacts
-- `/tdd <FEATURE>` *(optional; recommended when risk is non-trivial)*
-- `/tasksplit <FEATURE>` *(optional; when chunking into `FEATURE:Cn` helps)*
-- `/implement` *(next queued task)* or `/implement <FEATURE>` *(lite or next for feature)* or `/implement <TASK_ID>`
-- `/review` *(optional)* → `/security-review` *(optional)* → `/learn` *(optional)*
+- `/design <FEATURE>` — asks what to build; classifies `needs_db` / `needs_api` / `needs_tasks`; emits the feature contract + conditional DB/API artifacts. An approved understand plan is required only when the change will be sliced or the investigation needs more than about 12 files
+- `/tasksplit <FEATURE>` — `TC-*` cases and, when a queue is warranted, `FEATURE:Cn`. One approval covers both
+- `/implement` *(next queued task)* or `/implement <FEATURE>` *(lite or next for feature)* or `/implement <TASK_ID>`. Appends a lesson to `LEARNINGS.md` when something durable came up
+- `/review` *(optional)* → `/security-review` *(optional)*
 
-**Illustration (standard):** `/design AUTH` → `/tdd AUTH` → `/tasksplit AUTH` → `/implement` (repeat). Optional `/review` or a third-party review skill.
+**Illustration (small):** `/change AUTH` — chat plan, explicit approval, implement.
+
+**Illustration (standard):** `/design AUTH` → `/tasksplit AUTH` → `/implement` (repeat). Optional `/review` or a third-party review skill.
 
 **Illustration (lite):** `/design AUTH` with `needs_tasks: false` → `/implement AUTH`. Optional review.
+
+Deprecated for one release: `/tdd` (case step only; prefer `/tasksplit`), `/learn` (appends `LEARNINGS.md`; `/implement` does this when a lesson is durable).
 
 Deprecated: `/feature-questions`, `/feature-research`, `/feature-design`, `/feature-db`, `/feature-api` — absorbed into `/design`.
 

@@ -104,12 +104,200 @@ class WorkflowConsistencyTests(unittest.TestCase):
                 self.assertEqual("devflow", data["workflow_profile"])
                 self.assertEqual(path.name.removesuffix(".contract.yaml"), data["artifact"])
 
-    def test_design_and_tdd_keep_explicit_approval_gate(self):
+    def test_design_and_tasksplit_keep_explicit_approval_gate(self):
         design = (ROOT / "core/skills/design/SKILL.md").read_text(encoding="utf-8")
-        tdd = (ROOT / "core/skills/tdd/SKILL.md").read_text(encoding="utf-8")
+        tasksplit = (ROOT / "core/skills/tasksplit/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("Set `design_status: approved` only after explicit human approval", design)
-        self.assertIn("design_status: approved", tdd)
+        self.assertIn("design_status: approved", tasksplit)
+        self.assertIn("Do not invoke before design approval", tasksplit)
+        self.assertIn("Stop for explicit human approval", tasksplit)
+
+    def test_deprecated_aliases_only_run_their_remaining_step(self):
+        tdd = (ROOT / "core/skills/tdd/SKILL.md").read_text(encoding="utf-8")
+        learn = (ROOT / "core/skills/learn/SKILL.md").read_text(encoding="utf-8")
+        change = (ROOT / "core/skills/change/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Deprecated", tdd)
         self.assertIn("Do not invoke before design approval", tdd)
+        self.assertIn("Do not write `{context_dir}/<FEATURE>_TASKS.contract.yaml`", tdd)
+        self.assertIn("Deprecated", learn)
+        self.assertIn("Do not write `{context_dir}/<FEATURE>_C<n>_LEARN.contract.yaml`", learn)
+        self.assertIn("Set `design_status: approved` only after explicit human approval", change)
+        self.assertIn("The proposal itself is not approval", change)
+
+    def test_each_contract_artifact_has_one_owning_skill(self):
+        """Creators of a contract are the non-deprecated skills that write it.
+
+        /change writes the same feature contract as /design for the lite lane.
+        /implement updates task status on the queue /tasksplit creates.
+        Deprecated aliases are excluded so /tdd and /learn are not second owners.
+        """
+        expected = {
+            "SYSTEM_HLD.contract.yaml": {"system-hld"},
+            "FEATURE_SLICES.contract.yaml": {"slice"},
+            "FEATURE_PLAN.contract.yaml": {"understand"},
+            "FEATURE.contract.yaml": {"design", "change"},
+            "FEATURE_DB.contract.yaml": {"design"},
+            "FEATURE_API.contract.yaml": {"design"},
+            "FEATURE_TDD.contract.yaml": {"tasksplit"},
+            "FEATURE_TASKS.contract.yaml": {"tasksplit", "implement"},
+            "FEATURE_C_REVIEW.contract.yaml": {"review"},
+            "SECURITY_REVIEW.contract.yaml": {"security-review"},
+        }
+        actual = {}
+        for name, path in canonical_skills().items():
+            text = path.read_text(encoding="utf-8")
+            if _is_deprecated_alias(text):
+                continue
+            for artifact in _written_contract_artifacts(text):
+                actual.setdefault(artifact, set()).add(name)
+        self.assertEqual(expected, actual)
+
+    def test_feature_plan_example_matches_understand_contract(self):
+        path = ROOT / "core/contracts/feature_plan.contract.yaml"
+        text = path.read_text(encoding="utf-8")
+        data = yaml.load(text, Loader=UniqueKeyLoader)
+        for banned in (
+            "plan_status",
+            "current_stage",
+            "current_task",
+            "understand_contract_path",
+            "stages",
+            "awaiting_approval",
+        ):
+            self.assertNotIn(banned, data)
+        self.assertEqual("feature_plan", data["artifact"])
+        self.assertIn("approval", data)
+        self.assertIn("ready_for_design", data)
+        skill = (ROOT / "core/skills/understand/SKILL.md").read_text(encoding="utf-8")
+        extra = _yaml_key_paths(text) - _written_contract_fields(skill)
+        self.assertEqual(set(), extra, "plan example has keys /understand does not write")
+
+    def test_feature_tasks_example_matches_tasksplit_contract(self):
+        path = ROOT / "core/contracts/feature_tasks.contract.yaml"
+        text = path.read_text(encoding="utf-8")
+        skill = (ROOT / "core/skills/tasksplit/SKILL.md").read_text(encoding="utf-8")
+        extra = _yaml_key_paths(text) - _written_contract_fields(skill)
+        self.assertEqual(set(), extra, "tasks example has keys /tasksplit does not write")
+        self.assertNotIn("delivery_profile", text)
+
+    def test_delivery_profile_is_not_part_of_the_feature_contract(self):
+        for path in (ROOT / "core/skills").glob("*/SKILL.md"):
+            with self.subTest(skill=path.parent.name):
+                self.assertNotIn("delivery_profile", path.read_text(encoding="utf-8"))
+
+    def test_review_does_not_treat_the_understand_plan_as_a_task_queue(self):
+        text = (ROOT / "core/skills/review/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "Never look for `current_task` on `<FEATURE>_PLAN.contract.yaml`",
+            text,
+        )
+        self.assertNotIn("plan_contract_path", text)
+        self.assertIn("tasks_contract_path", text)
+        self.assertNotIn("*_PLAN.contract.yaml", text)
+
+    def test_design_and_implement_read_learnings(self):
+        agents = (ROOT / "core/AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("{context_dir}/LEARNINGS.md", agents)
+        for name in ("design", "implement", "change"):
+            text = (ROOT / "core/skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=name):
+                self.assertIn("{context_dir}/LEARNINGS.md", text)
+
+    def test_setup_skill_templates_match_canonical(self):
+        pairs = (
+            ("core/templates/SPEC.template.md", "core/skills/devflow-setup/references/SPEC.template.md"),
+            ("core/templates/PROJECT_STATE.template.md", "core/skills/devflow-setup/references/PROJECT_STATE.template.md"),
+            (
+                "core/templates/devflow.context.template.yaml",
+                "core/skills/devflow-setup/references/devflow.context.template.yaml",
+            ),
+        )
+        for source, copy in pairs:
+            with self.subTest(template=source):
+                self.assertEqual(
+                    (ROOT / source).read_text(encoding="utf-8"),
+                    (ROOT / copy).read_text(encoding="utf-8"),
+                    f"{copy} drifted from {source}",
+                )
+
+    def test_repo_sync_prunes_managed_skills_and_keeps_user_skills(self):
+        import tempfile
+
+        from devflow_ai.installer import sync_artifacts
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "framework" / "core" / "skills" / "change"
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(
+                "---\nname: change\ndescription: test\n---\n# /change\n",
+                encoding="utf-8",
+            )
+            agents = root / "framework" / "core" / "AGENTS.md"
+            agents.write_text("# harness\n", encoding="utf-8")
+            dest = root / "repo" / ".cursor" / "skills"
+            user = dest / "my-notes"
+            user.mkdir(parents=True)
+            (user / "SKILL.md").write_text("# user\n", encoding="utf-8")
+            stale = dest / "old-devflow"
+            stale.mkdir()
+            (stale / "SKILL.md").write_text("# old\n", encoding="utf-8")
+            (stale / ".devflow-managed").write_text("devflow\n", encoding="utf-8")
+
+            lines = sync_artifacts(
+                root / "framework",
+                skills_dest=dest,
+                agents_dest=root / "repo" / ".cursor" / "AGENTS.md",
+                prune_stale=True,
+                context_dir="artifacts",
+            )
+
+            self.assertTrue((dest / "change" / "SKILL.md").is_file())
+            self.assertTrue((dest / "change" / ".devflow-managed").is_file())
+            self.assertEqual("# user\n", (user / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertFalse(stale.exists())
+            self.assertTrue(any("Left user skill unchanged: my-notes" in line for line in lines))
+            self.assertTrue(any("Removed stale skill: old-devflow" in line for line in lines))
+
+    def test_sync_script_keeps_unmarked_user_skills(self):
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "core" / "skills" / "change"
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(
+                "---\nname: change\ndescription: test\n---\n`{context_dir}/SPEC.md`\n",
+                encoding="utf-8",
+            )
+            (root / "core" / "AGENTS.md").write_text("# harness {context_dir}/SPEC.md\n", encoding="utf-8")
+            user = root / ".cursor" / "skills" / "my-notes"
+            user.mkdir(parents=True)
+            (user / "SKILL.md").write_text("# user\n", encoding="utf-8")
+            stale = root / ".github" / "skills" / "old-devflow"
+            stale.mkdir(parents=True)
+            (stale / "SKILL.md").write_text("# old\n", encoding="utf-8")
+            (stale / ".devflow-managed").write_text("devflow\n", encoding="utf-8")
+
+            completed = subprocess.run(
+                ["bash", str(ROOT / "installer" / "sync-cursor.sh")],
+                cwd=root,
+                env={**os.environ, "REPO_ROOT": str(root)},
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            mirrored = (root / ".cursor" / "skills" / "change" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("artifacts/SPEC.md", mirrored)
+            self.assertNotIn("{context_dir}/", mirrored)
+            self.assertTrue((root / ".claude" / "skills" / "change" / ".devflow-managed").is_file())
+            self.assertTrue((root / ".github" / "skills" / "change" / "SKILL.md").is_file())
+            self.assertEqual("# user\n", (user / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertFalse(stale.exists())
+            self.assertIn("Left user skill unchanged: my-notes", completed.stdout)
+            self.assertIn("Removed stale skill: old-devflow", completed.stdout)
 
     def test_design_markdown_is_optional_and_harness_has_no_rollup_contract(self):
         design = (ROOT / "core/skills/design/SKILL.md").read_text(encoding="utf-8")
@@ -180,6 +368,11 @@ _NEGATIVE_LINE_RE = re.compile(
 _FIELD_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+$")
 _FILE_EXT_RE = re.compile(r"\.(?:yaml|yml|md|py|json|toml|txt|sh|ps1)$", re.IGNORECASE)
 _YAML_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+
+
+def _is_deprecated_alias(text):
+    front = re.match(r"\A---\n(.*?)\n---(?:\n|$)", text, re.DOTALL)
+    return bool(front and re.search(r"(?i)\bdeprecated\b", front.group(1)))
 
 
 def _skill_prose(text):

@@ -1,82 +1,40 @@
 ---
 name: learn
 description: >-
-  Optional. After a task is done on the TASKS contract, distills durable lessons into
-  artifacts/LEARNINGS.md (append) and optionally a LEARN contract. /review artifacts
-  are optional inputs.
+  Deprecated. /implement appends durable lessons to LEARNINGS.md when they
+  come up. This alias only appends that section for a completed task.
+  It does not write a LEARN contract. Kept for one release.
 ---
 
-# /learn — Durable lessons after a completed task
+# /learn <TASK_ID>
 
-## Purpose
-
-Turn a **completed** task (status `done` on the tasks contract) into **compact, reusable knowledge**. Keeps **`artifacts/`** as the durable source of truth.
-
-`/review` artifacts are optional inputs.
-
-## When to invoke
-
-- `/learn <TASK_ID>` — after `/implement` marked the task `done`.
-- `/learn <TASK_ID>` — backfill from an older completed task (human-directed).
-- Aborted work: human requests **“lessons without a completed task”** → `learn_kind: aborted`; skip verification claims.
-- Do **not** dump raw logs into `LEARNINGS.md`.
+**Deprecated.** `/implement` appends lessons when something durable came up. This alias is kept for one release so an older completed task, or an aborted attempt, can still be recorded.
 
 ## Inputs
 
 - **Required:** `<TASK_ID>` matching `^[A-Z][A-Z0-9_]{1,31}:C[1-9][0-9]*$`.
-- **Required (complete):** matching task row `status: done` on `artifacts/<FEATURE>_TASKS.contract.yaml` (legacy plan `done` acceptable).
+- **Required for a completed task:** that row `status: done` on `artifacts/<FEATURE>_TASKS.contract.yaml`.
+- **Aborted:** the human asked for lessons without a completed task. Skip claims that the work was verified.
 - **Optional:** `artifacts/<FEATURE>_C<n>_REVIEW.contract.yaml`.
-- **Optional:** `artifacts/SPEC.md` if lessons propose process changes (list sections; do not silently rewrite SPEC).
-- **Forbidden:** Inventing incidents not supported by implement/review/task artifacts.
+- Do not invent incidents the task, the diff, or a review artifact do not support.
 
-## Workflow
+## Outputs
 
-1. **Parse** `<TASK_ID>` → `<FEATURE>`, `C<n>`.
-2. **Load** tasks (or legacy plan) row. If not `done` and not aborted → **stop**; finish implement first.
-3. **Extract** 3–7 bullet lessons (max).
-4. **Append** `artifacts/LEARNINGS.md` (`## <YYYY-MM-DD> — <TASK_ID>`).
-5. **Write** `artifacts/<FEATURE>_C<n>_LEARN.contract.yaml`.
-6. **Chat:** paths, top 1–2 lessons, optional `/implement`.
+Append `artifacts/LEARNINGS.md` under `## <YYYY-MM-DD> — <TASK_ID>`. One to three bullets. Append only.
 
-## Output artifacts
+Do not write `artifacts/<FEATURE>_C<n>_LEARN.contract.yaml`.
+Do not rewrite earlier dated sections.
 
-| Path | Change | Notes |
-|------|--------|-------|
-| `artifacts/LEARNINGS.md` | Created or appended | Dated section |
-| `artifacts/<FEATURE>_C<n>_LEARN.contract.yaml` | Created or replaced | Small YAML |
+## Gates
 
-## `<FEATURE>_C<n>_LEARN.contract.yaml` shape
+- The task is not `done` and the human did not ask for aborted lessons → stop. Finish `/implement` first.
+- `artifacts/LEARNINGS.md` is already long → append only, and suggest an archive past about 500 lines.
 
-```yaml
-contract_version: "1"
-artifact: task_learn
-task_id: "<FEATURE>:C<n>"
-feature_id: "<FEATURE>"
-learn_kind: complete | aborted
+## Done when
 
-tasks_contract_path: "artifacts/<FEATURE>_TASKS.contract.yaml"
-review_contract_path: null  # set if review YAML exists
+- The new dated section is the only edit to `artifacts/LEARNINGS.md`.
+- The chat names the path, the top lesson, and that `/implement` now owns this append.
 
-lessons: []
-follow_ups: []
-```
+## Next
 
-## Context budget
-
-- Task row; optional review summary fields. Do not re-read all TDD prose.
-
-## Failure handling
-
-- **Task not done** → stop unless aborted mode.
-- **LEARNINGS.md huge** → append only; suggest archive if > ~500 lines.
-
-## Forbidden
-
-- Rewriting prior dated LEARNINGS sections.
-- Claiming lessons not grounded in artifacts.
-- Requiring a review artifact.
-
-## Quality bar
-
-- [ ] Dated LEARNINGS section for this `<TASK_ID>`.
-- [ ] Contract matches prose lessons.
+`/implement` when the queue still has pending work. Otherwise stop.

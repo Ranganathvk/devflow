@@ -26,9 +26,9 @@ Canonical home of all framework skills. Each skill is a folder containing at lea
 | Skill | Path |
 |-------|------|
 | `/design <FEATURE>` | `core/skills/design/SKILL.md` |
-| `/tdd <FEATURE>` | `core/skills/tdd/SKILL.md` |
 | `/tasksplit <FEATURE>` | `core/skills/tasksplit/SKILL.md` |
 | `/implement [FEATURE \| TASK_ID]` | `core/skills/implement/SKILL.md` |
+| `/change` | `core/skills/change/SKILL.md` |
 | `/review [TASK_ID]` | `core/skills/review/SKILL.md` *(optional)* |
 
 ### Advanced / partial
@@ -37,7 +37,8 @@ Canonical home of all framework skills. Each skill is a folder containing at lea
 |-------|------|
 | `/devflow-setup` | Initialize a project after plugin installation |
 | `/security-review` | Uncommitted-change security scan (optional) |
-| `/learn` | Optional after a completed task |
+| `/tdd <FEATURE>` | Deprecated alias. Case step only; prefer `/tasksplit` |
+| `/learn` | Deprecated alias. Appends `LEARNINGS.md`; `/implement` does this when a lesson is durable |
 
 ## Derived locations
 

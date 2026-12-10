@@ -7,7 +7,7 @@ description: >-
   queue. Marks the task done on success. Review is optional.
 ---
 
-# /implement [\<TASK_ID | FEATURE\>] — Bounded execution
+# /implement [<TASK_ID | FEATURE>] — Bounded execution
 
 ## Purpose
 
@@ -19,7 +19,7 @@ Implement **one** bounded chunk.
 | `/implement <FEATURE>:C<n>` | That task row |
 | `/implement <FEATURE>` | Next pending task **if** an approved tasks queue exists; otherwise **lite** whole-feature implement |
 
-On success in **task/queue** mode, mark the task **`done`** and set **`current_task: null`**. `/review` is optional.
+On success in **task/queue** mode, mark the task **`done`** and set **`current_task: null`**. `/review` is optional. When something durable came up, append it to `{context_dir}/LEARNINGS.md`.
 
 ## When to invoke
 
@@ -30,15 +30,17 @@ On success in **task/queue** mode, mark the task **`done`** and set **`current_t
 ## Inputs
 
 - **Required (all modes):** `{context_dir}/SPEC.md`.
+- **Read when present:** `{context_dir}/LEARNINGS.md`, so earlier lessons change this work.
 - **Required (task/queue):** `{context_dir}/<FEATURE>_TASKS.contract.yaml` with `tasks_status: approved`, and `{context_dir}/<FEATURE>.contract.yaml` for the design gates.
 - **Required (lite):** `{context_dir}/<FEATURE>.contract.yaml`.
 - **Optional:** `{context_dir}/<FEATURE>_TDD.contract.yaml`, `{context_dir}/SYSTEM_HLD.contract.yaml`, `{context_dir}/FEATURE_SLICES.contract.yaml`, `{context_dir}/PROJECT_STATE.md`.
+- **Checks:** the `checks` list in repo-root `devflow.context.yaml`, run in order.
 - **Forbidden:** Inventing requirements from chat history alone.
 
 ## Queue discovery (`/implement` with no argument)
 
 1. Collect `*_TASKS.contract.yaml` with `tasks_status: approved`.
-2. **0** → stop: `/design` → `/tdd` → `/tasksplit` (or `/implement <FEATURE>` lite if `needs_tasks: false`).
+2. **0** → stop: `/design` → `/tasksplit` (or `/implement <FEATURE>` lite if `needs_tasks: false`).
 3. **1** → use that `feature_id`.
 4. **>1** → stop; pass `/implement <FEATURE>` or `/implement <TASK_ID>`.
 
@@ -53,38 +55,43 @@ On success in **task/queue** mode, mark the task **`done`** and set **`current_t
 3. **In-flight:** if `current_task` is `in_progress` → **resume that task**. Do not wait for review.
 4. **Else (queue-next):** pick `pending` with `depends_on` satisfied; use `ordered_sequence` when present.
 5. **Task mode:** load the named row; enforce `depends_on`; scope-lock.
-6. **Lite mode:** use `in_scope` / delivery flags from the feature contract (slice row if present); if `needs_tasks: true` and a queue exists, do **not** lite — use queue-next instead. If `needs_tasks: true` and no queue, stop and suggest `/tasksplit`. Stop if `design.compatibility.blocking` is true.
-7. Bind `current_task` + `in_progress` in task/queue modes.
+6. **Lite mode:** use `in_scope` and delivery flags from the feature contract (slice row if present). If `needs_tasks: true` and a queue exists, do **not** lite — use queue-next instead. If `needs_tasks: true` and no queue, stop and suggest `/tasksplit`. Stop if `design.compatibility.blocking` is true.
+7. Bind `current_task` and `in_progress` in task/queue modes.
 8. Implement the smallest change set for that scope.
-9. Run checks for the touched area. If they fail, leave `in_progress` and **stop**.
+9. Run the configured checks. If `checks` is missing or empty, the human must waive checks in this conversation or the work stays unfinished. If a check fails, leave `in_progress` and **stop**.
 10. **Task/queue success:** `status: done`, `current_task: null`.
-11. **Chat:** task/feature id, paths, checks, remaining pending count. If pending remain → **`/implement`** (or `/implement <FEATURE>`). Review is optional.
+11. **Lessons:** when something durable came up, append 1–3 bullets to `{context_dir}/LEARNINGS.md` under `## <YYYY-MM-DD> — <TASK_ID>` (lite: `## <YYYY-MM-DD> — <FEATURE>`). Append only. Lessons must be grounded in the task, the diff, or a review artifact. Skip the append when nothing durable came up.
+12. **Chat:** task or feature id, paths, checks, and the remaining pending count. If pending remain → **`/implement`** (or `/implement <FEATURE>`). Review is optional.
 
-## Output artifacts
+## Outputs
 
 | Path | Change | Notes |
 |------|--------|-------|
 | Source and test files | As required | Scope-locked |
-| `{context_dir}/<FEATURE>_TASKS.contract.yaml` | Task/queue | `done` + clear `current_task` on success |
+| `{context_dir}/<FEATURE>_TASKS.contract.yaml` | Task/queue status | `done` and clear `current_task` on success |
+| `{context_dir}/LEARNINGS.md` | Append only | When a durable lesson came up |
 | `{context_dir}/PROJECT_STATE.md` | Optional | If present or requested |
 
-Do not edit design/TDD/slice contracts. Queue status fields on the tasks contract are allowed.
+Do not edit the feature, TDD, or slice contracts. Queue status fields on the tasks contract are allowed.
+
+Do not write `{context_dir}/<FEATURE>_C<n>_LEARN.contract.yaml`.
 
 ## Failure handling
 
-- Missing approval or `design.compatibility.blocking: true` → stop with which gate failed.
-- Empty queue → feature complete or `/tasksplit`.
-- Invalid id → accepted formats.
-- Scope mismatch → stop; split or scope decision.
-- Failed checks → leave `in_progress`; re-run `/implement` to resume.
+- Missing approval or `design.compatibility.blocking: true` → stop and name the gate.
+- Empty queue → the feature is complete, or suggest `/tasksplit`.
+- Invalid id → accepted formats are above.
+- Scope mismatch → stop for a split or a scope decision.
+- Failed checks, or no checks and no waiver → leave `in_progress` and re-run `/implement` to resume.
 
 ## Forbidden
 
 - Multiple tasks/features in one run.
 - Drive-by refactors outside scoped files.
+- Rewriting earlier dated sections of `{context_dir}/LEARNINGS.md`.
 
-## Quality bar
+## Done when
 
-- [ ] Exactly one bounded unit executed.
-- [ ] Task/queue: task is `done` after green checks.
-- [ ] Chat continues with `/implement` if pending tasks remain.
+- Exactly one bounded unit ran.
+- In task/queue mode the task is `done` after green checks, or after an explicit waiver when no checks are configured.
+- Chat continues with `/implement` when pending tasks remain.

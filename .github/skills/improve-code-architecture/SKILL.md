@@ -28,10 +28,11 @@ Outcome: a chat-only shortlist of deepening candidates and, after the human pick
 | Phase | Where |
 |-------|--------|
 | Candidate report | Chat only |
-| Product boundary or a new domain term, after the human picks | `artifacts/SPEC.md`, product-level only |
 | A rejection the human wants kept | `artifacts/PROJECT_STATE.md` or `docs/adr/` |
 
-Do not write `SYSTEM_HLD.contract.yaml` or `<FEATURE>.contract.yaml` from this skill. Do not write the report into the repo. Do not edit SPEC to hold stack, API, or module detail; that conflict belongs in the HLD or feature design handoff.
+Do not write `artifacts/SPEC.md`. Hand product wording to `/grillme spec`.
+Do not write `artifacts/SYSTEM_HLD.contract.yaml` or `artifacts/<FEATURE>.contract.yaml`.
+Do not write the report into the repo. Do not edit application source.
 
 ## Gates
 
@@ -57,8 +58,8 @@ Do not write `SYSTEM_HLD.contract.yaml` or `<FEATURE>.contract.yaml` from this s
 | Scope of the pick | Command |
 |-------------------|---------|
 | Product boundary or domain term | `/grillme spec` |
-| System-wide seam or container shape | `/grillme hld` |
-| One feature or bounded subsystem | `/grillme lld <FEATURE>` |
+| System-wide seam or container shape | `/system-hld` |
+| One feature or bounded subsystem | `/design <FEATURE>` |
 | The deepening implies new feature boundaries | `/slice` |
 | Design for that feature is already approved | `/tasksplit` then `/implement` |
 

@@ -25,6 +25,8 @@ Outcome: `{context_dir}/SYSTEM_HLD.contract.yaml` lets `/slice` list containers 
 
 No other files. Replace by default. Merge existing HLD text only when the human asks to keep named sections.
 
+This skill is the only writer of these two files. `/grillme hld` proposes in chat and does not write them. Ask one question at a time when SPEC cannot bound the structure.
+
 `SYSTEM_HLD.md` includes a system-context diagram (actors and the boundary), a logical-containers table, open questions, and a traceability table. Prefer ≤ ~200 lines. Reuse SPEC ids when they exist; otherwise assign `SYS-REQ-001` and onward in that table only.
 
 ### Contract shape

@@ -1,70 +1,36 @@
-# Legacy design-queue shape (pre `/tasksplit`). Brownfield PLAN files are written by `/understand`.
-# Do not emit this shape from `/design`.
+# Reference shape for {context_dir}/<FEATURE>_PLAN.contract.yaml
+# Written by /understand. This is not a task queue and has no current_task.
 
 contract_version: "1"
 artifact: feature_plan
 workflow_profile: devflow
 feature_id: OTP_LOGIN
 title: "add OTP login"
-plan_status: draft
-revision: initial
-current_stage: clarify
-awaiting_approval: clarify
-current_task: null
-approved_at: null
-
-understand_contract_path: "{context_dir}/UNDERSTAND.contract.yaml"
-feature_contract_path: "{context_dir}/OTP_LOGIN.contract.yaml"
-
-summary: "<one paragraph>"
-
-stages:
-  clarify:
-    status: draft
-    approved_at: null
-  impact:
-    status: pending
-    approved_at: null
-    evidence_paths: []
-  research:
-    status: pending
-    approved_at: null
-    evidence_paths: []
-  design:
-    status: pending
-    approved_at: null
-  compat:
-    status: pending
-    approved_at: null
-    blocking: false
-  tdd:
-    status: pending
-    approved_at: null
-  tasksplit:
-    status: pending
-    approved_at: null
-
-acceptance_criteria: []
-  # - id: AC-001
-  #   given_when_then: "Given ... When ... Then ..."
-
-test_cases: []
-  # - id: TC-001
-  #   summary: "Happy path OTP verify"
-  #   traces_to: [AC-001]
-
-tasks: []
-  # - id: OTP_LOGIN:C1
-  #   status: pending
-  #   summary: "Add OTP request endpoint"
-  #   depends_on: []
-  #   scope_in: ["src/auth/..."]
-  #   scope_out: []
-  #   implements_cases: [TC-001]
-
-ordered_sequence: []
-
-open_gaps: []
-
+understand_status: draft
+updated_at: "2026-01-01"
+ready_for_design: false
+intent:
+  problem_statement: "Users need a second factor at login."
+  business_goal: "Stop account takeover from stolen passwords."
+summary: "OTP at login, investigated and waiting for approval."
+scope:
+  in_scope:
+    - "Login second factor"
+  out_of_scope:
+    - "Passwordless accounts"
+domains: []
+components: []
+evidence_paths: []
+patterns: []
+dependencies: []
+constraints: []
+risks: []
+open_questions: []
+assumptions: []
+searches: []
+approval:
+  status: pending
+  approved_at: null
+  notes: ""
 downstream_skills:
-  - implement
+  - design

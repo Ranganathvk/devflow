@@ -6,3 +6,7 @@
 #   2. This file (context_dir)
 #   3. Package default (artifacts)
 context_dir: artifacts
+
+# /implement and /change run these commands in order.
+checks:
+  - python -m unittest discover -s tests -v

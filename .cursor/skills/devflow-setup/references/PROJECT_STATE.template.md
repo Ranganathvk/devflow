@@ -1,26 +1,30 @@
 # Project state — <PROJECT_NAME>
 
-> Durable working state for this repository. `SPEC.md` changes rarely; this
-> file tracks current progress.
+> **Durable working state** for this repo. Updated by agents at the end of each meaningful slice of work (per the framework's context rotation rule). This file changes often; `{context_dir}/SPEC.md` changes rarely.
 
 ## Current focus
 
-One line naming the active feature or stage.
+One line: the vertical feature or stage actively in flight (e.g. `AUTH — /design`, or `bootstrap — repo skeleton`).
 
 ## Active workflow stage
 
-Pick one: `spec-alignment` / `system-shape` / `design` / `tdd` / `tasksplit` /
-`implement` / `review` / `learn`.
+Pick one: `spec-alignment` / `system-shape` / `design` / `tasksplit` / `implement` / `change` / `review`.
+
+`tdd` and `learn` remain readable as deprecated aliases for one release. Prefer `tasksplit` and `implement`.
 
 ## Recent decisions
 
-- `<YYYY-MM-DD>` — <decision> — <outcome>.
+Bulleted log, newest first. Each entry: short title — one-line outcome — date.
+
+- `<YYYY-MM-DD>` — <decision title> — <one-line outcome>.
 
 ## Open blockers
 
-- `[BLOCKER]` <what is blocked and what unblocks it>.
+- `[BLOCKER]` <what is blocking, who/what unblocks it>.
 
 ## Pending tasks
+
+Reference task IDs from `/tasksplit` output (e.g. `AUTH:C1`, `AUTH:C2`), not free-form todos. Free-form todos belong in chat, not here.
 
 | Task ID | State | Notes |
 |---------|-------|-------|
@@ -28,8 +32,8 @@ Pick one: `spec-alignment` / `system-shape` / `design` / `tdd` / `tasksplit` /
 
 ## Last implementation
 
-What landed, verification performed, and what comes next.
+Short paragraph or bullets summarizing the last `/implement` outcome — what landed, what artifacts updated, what is next.
 
 ## Notes for the next session
 
-Facts needed to continue without re-reading chat history.
+Anything the next agent session must read before continuing (without re-reading chat history).

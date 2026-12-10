@@ -6,8 +6,8 @@ Thank you for helping improve **devflow**. This repo is a **framework** (skills,
 
 | Change | Edit here | Do not edit |
 |--------|-----------|-------------|
-| Skill workflow / prose | `core/skills/<name>/SKILL.md` | `.cursor/skills/` (derived) |
-| Agent harness rules | `core/AGENTS.md` | `.cursor/AGENTS.md` (derived) |
+| Skill workflow / prose | `core/skills/<name>/SKILL.md` | `.cursor/skills/`, `.claude/skills/`, `.github/skills/` (derived) |
+| Agent harness rules | `core/AGENTS.md` | `.cursor/AGENTS.md`, `.claude/AGENTS.md` (derived) |
 | Doc templates | `core/templates/` | — |
 | Contract schemas | `core/contracts/` | — |
 | Cursor discovery notes | `adapters/cursor/README.md` | — |
@@ -23,7 +23,7 @@ After changing `core/`, run:
 chmod +x installer/sync-cursor.sh && ./installer/sync-cursor.sh
 ```
 
-Commit both `core/` and the updated `.cursor/` mirror so Cursor users get changes without running sync.
+Commit both `core/` and the updated mirrors (`.cursor/`, `.claude/`, `.github/skills/`) so installed agents get the change without running sync. The sync script prunes only skill folders marked `.devflow-managed`. Unmarked folders are user skills and stay.
 
 ## Skill design rules
 

@@ -11,7 +11,7 @@ This is the **canonical** agent harness for the `devflow` framework. It applies 
 - **One direction of truth.** Do not duplicate specs in chat — update the canonical file instead.
 - **No mega prompts.** Split work into bounded skills; prefer small orchestrated workflows over monolithic skills.
 - **Vertical implementation.** Deliver one feature end-to-end before broadening; no horizontal "all DB then all APIs then all UI" passes.
-- **Human code ownership.** Humans own merge quality (tests, PR, or any review tool they choose). Built-in `/review` is **optional**. `/implement` marks tasks `done`. Optional `/learn`.
+- **Human code ownership.** Humans own merge quality (tests, PR, or any review tool they choose). Built-in `/review` is **optional**. `/implement` marks tasks `done` and may append a lesson. `/learn` is a deprecated alias for one release.
 
 ## Source of truth (read order)
 
@@ -22,7 +22,8 @@ Agents reading this harness must consult these inputs in order before acting on 
 | 1 | The `AGENTS.md` materialized for the current agent (this file's content) | Harness rules, read order, rotation policy |
 | 2 | `artifacts/SPEC.md` | What we are building — **high-level product intent only** |
 | 3 | `artifacts/PROJECT_STATE.md` (when present) | Where we are now — decisions, active work, blockers |
-| 4 | The relevant `SKILL.md` for the requested slash command, if any | Bounded workflow module |
+| 4 | `artifacts/LEARNINGS.md` (when present) | Lessons from earlier work. `/design`, `/implement`, and `/change` read this before acting |
+| 5 | The relevant `SKILL.md` for the requested slash command, if any | Bounded workflow module |
 
 If `artifacts/SPEC.md` is unfilled or placeholder-heavy, align with the human via `/to-spec` (when a requirements doc exists), `/grillme`, or `/understand` (attach `@artifacts/SPEC.md`) before any large change. Same for `PROJECT_STATE.md`.
 
@@ -87,6 +88,7 @@ Hooks may **only** summarize, generate contracts, checkpoint state, or trim cont
 - Editing derived `AGENTS.md` / `SKILL.md` mirrors instead of the canonical source under `core/`.
 - Marking `artifacts/SPEC.md` approved — the human owns that.
 - Invoking deprecated `/feature-*` skills for new work — use `/design`.
+- Prefer `/tasksplit` and `/implement` for new work. `/tdd` and `/learn` remain as aliases for one release.
 
 ---
 

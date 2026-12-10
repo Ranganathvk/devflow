@@ -140,7 +140,7 @@ your-app/
 1. Edit **`artifacts/SPEC.md`** (or `<your-folder>/SPEC.md` if you used `-c`).
 2. Open the repo in Cursor / Claude / VS Code.
 3. Run prelude skills as needed: **`/grillme`**, **`/understand`**, …
-4. Run the core loop: **`/design`** → **`/tdd`** → **`/tasksplit`** → **`/implement`**. `/review` is optional (or use a third-party review skill).
+4. For a bug fix or one-task feature, run **`/change`**. Otherwise run the core loop: **`/design`** → **`/tasksplit`** → **`/implement`**. `/review` is optional (or use a third-party review skill). `/tdd` and `/learn` remain as deprecated aliases for one release.
 
 **Re-sync** after editing `core/skills/` or `core/AGENTS.md`:
 
@@ -279,7 +279,7 @@ All workflows treat **`artifacts/SPEC.md`** as the durable source of truth — n
 | Attach the file in chat (e.g. `@artifacts/SPEC.md` in Cursor) when invoking a skill | Uses your file as input; does not rely on a vague slash command alone |
 | Add a **Current change** section with the feature you want (or let `/understand` help write it) | Updates the same file in place (grill-style Q&A) |
 
-**Existing repo:** put the change in `SPEC.md`, then `/understand` — orientation plus spec refinement and blast-radius notes land back in **`SPEC.md`**.
+**Existing repo, small change:** `/change` investigates and, after one approval, implements. **Larger change:** put it in `SPEC.md`, then `/understand` when it will be sliced or needs more than about 12 files.
 
 **New product:** start from `core/templates/SPEC.template.md`; `/grillme` interviews you and keeps refining **`SPEC.md`**.
 
@@ -301,10 +301,13 @@ One workflow for all projects. **Optional prelude** skills depend on repo state 
 
 ```text
 Optional prelude:
-  /to-spec | /grillme | /understand | /system-hld | /slice
+  /to-spec | /grillme spec | /understand | /system-hld | /slice
+
+Small change:
+  /change
 
 Core loop (per feature):
-  /design <FEATURE> → /tdd → /tasksplit → /implement
+  /design <FEATURE> → /tasksplit → /implement
 ```
 
 ```mermaid
@@ -316,9 +319,11 @@ flowchart TB
     H[system-hld]
     SL[slice]
   end
+  subgraph fast [Small change]
+    CH[change]
+  end
   subgraph core [Core loop]
     D[design]
-    T[tdd]
     TS[tasksplit]
     I[implement]
   end
@@ -328,7 +333,8 @@ flowchart TB
   U --> D
   H --> SL --> D
   SL --> D
-  D --> T --> TS --> I
+  CH --> I
+  D --> TS --> I
 ```
 
 ### Which prelude to run
@@ -337,7 +343,8 @@ flowchart TB
 |-----------|------------|
 | Requirements / PRD already exists | `/to-spec` (synthesis into a product SPEC; adapted from [mattpocock/skills](https://github.com/mattpocock/skills) `to-spec`) |
 | Spec vague or empty | `/grillme` |
-| Existing codebase | `/understand` + `@artifacts/SPEC.md` |
+| Bug fix or one-task feature | `/change` |
+| Existing codebase, large or heading to `/slice` | `/understand` + `@artifacts/SPEC.md` |
 | New product / system shape | `/to-spec` or `/grillme` → `/system-hld` → `/slice` |
 | Large multi-part change | `/slice` after `/understand` (`<FEATURE>_PLAN.contract.yaml`) or HLD (`SYSTEM_HLD.contract.yaml`) |
 
@@ -346,28 +353,32 @@ flowchart TB
 | Command | What it does |
 |---------|----------------|
 | `/design <FEATURE>` | Per-feature design (incremental or bundled) |
-| `/tdd <FEATURE>` | Test cases after design approved |
-| `/tasksplit <FEATURE>` | Task queue `FEATURE:Cn` |
-| `/implement` | Next pending task, or lite FEATURE (marks `done` on success) |
+| `/tasksplit <FEATURE>` | `TC-*` cases and the task queue, one approval |
+| `/implement` | Next pending task, or lite FEATURE (marks `done` on success; appends a lesson when one is durable) |
+| `/change` | Small change: one chat plan, one approval, then implement and check |
 | `/review` | Optional Devflow checklist (or use a third-party review skill) |
 | `/security-review` | Optional uncommitted-change security scan (linters / SAST + semantic) |
-| `/learn` | Optional lessons after a completed task |
+| `/tdd <FEATURE>` | Deprecated for one release. Case step only; prefer `/tasksplit` |
+| `/learn` | Deprecated for one release. Appends `LEARNINGS.md`; `/implement` does this when a lesson is durable |
 
 ### Approval gates
 
-1. **Design** — Explicit whole-design approval; `design_status: approved` before `/tdd`. Do not approve while `design.compatibility.blocking` is true.
+1. **Design** — Explicit whole-design approval; `design_status: approved` before `/tasksplit`. Do not approve while `design.compatibility.blocking` is true. `/change` uses the same rule for its lite contract.
 2. **Tasks** — `tasks_status: approved` on `<FEATURE>_TASKS.contract.yaml` before queued `/implement`. `/implement` also stops when `design.compatibility.blocking` is true.
 3. **Code quality** — human-owned (tests, PR, optional `/review` or Ponytail). Not a queue gate.
 
 ### Example (existing repo)
 
 ```text
+/change OTP_LOGIN
+# chat plan, then explicit approval, then the edit
+
+# larger change
 /understand @artifacts/SPEC.md
 /design OTP_LOGIN
 # design approved
-/tdd OTP_LOGIN
 /tasksplit OTP_LOGIN
-# tasks approved
+# cases and tasks approved together
 /implement
 # optional: /review or a third-party review skill
 ```
@@ -384,7 +395,7 @@ devflow-ai install --scope repo
 ```
 
 1. Edit **`artifacts/SPEC.md`**; attach **`@artifacts/SPEC.md`** and run prelude skills as needed (`/understand`, `/grillme`, …).
-2. **`/design <FEATURE>`** → approve → **`/tdd`** → **`/tasksplit`** → approve tasks.
+2. **`/change`** for a small fix, or **`/design <FEATURE>`** → approve → **`/tasksplit`** → approve tasks.
 3. Loop **`/implement`** until the queue is empty. Review is optional.
 
 Full install options: [Install (CLI)](#install-cli) above. Skills live under `.cursor/skills/` after install (synced from `core/skills/`).
