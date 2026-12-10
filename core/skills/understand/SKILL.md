@@ -1,94 +1,31 @@
 ---
 name: understand
 description: >-
-  Bounded brownfield investigation before design. Performs several targeted read-only searches
-  per invocation, persists one feature-plan contract, and asks only for decisions that require
-  human knowledge. Invoke /understand, /understand FEATURE, or /understand "description".
+  Bounded brownfield investigation before design. Writes one feature-plan
+  contract and asks only what the repo cannot answer. Invoke /understand,
+  /understand FEATURE, or /understand "description".
 ---
 
 # /understand [<FEATURE> | "description"]
 
-## Purpose
+Outcome: `{context_dir}/<FEATURE>_PLAN.contract.yaml` is a draft plan, or ready for `/design` after the human approves it. Never chain `/design`, `/tdd`, `/tasksplit`, or `/implement` in this invocation.
 
-Gather only the codebase context needed to design a bounded change. Investigate the change path, cite repository evidence, record meaningful risks and unknowns, then stop for human input or approval. This is not a whole-repository survey.
+## Inputs
 
-Downstream: `/design <FEATURE>`.
+- **Required:** the consumer repository, read-only, when it is available.
+- **Optional:** `{context_dir}/SPEC.md` and `{context_dir}/PROJECT_STATE.md`.
+- **Resume:** read `{context_dir}/<FEATURE>_PLAN.contract.yaml` first when it exists.
+- The 12-file bound in AGENTS.md applies.
+- Propose a feature id matching `^[A-Z][A-Z0-9_]{1,31}$` when the message does not name one.
+- Do not require or look for `UNDERSTAND.contract.yaml`.
 
-## Invocation
+## Outputs
 
-- `/understand`: ask what change to investigate only when no intent is available from the message or SPEC.
-- `/understand <FEATURE>`: resume from the existing feature-plan contract.
-- `/understand "add OTP login"`: derive a proposed feature ID and investigate the supplied intent.
-- Use for brownfield changes. For empty-spec greenfield work, use `/grillme` or `/design` as appropriate.
-- Never implement or chain `/design`, `/tdd`, `/tasksplit`, or `/implement` in this invocation.
+Write one file: `{context_dir}/<FEATURE>_PLAN.contract.yaml`. It is the resume state and the contract `/design` reads (`approval.status`, `ready_for_design`).
 
-## Inputs and bounds
+Do not create `UNDERSTAND.contract.yaml`. Do not create `<FEATURE>_PLAN.md` unless the human asks or a separate review document materially helps. Derive any Markdown from the contract.
 
-- Required: consumer repository access for targeted searches, if available.
-- Optional: `{context_dir}/SPEC.md` and `PROJECT_STATE.md`.
-- Resume state: `{context_dir}/<FEATURE>_PLAN.contract.yaml`; read it first.
-- Read only files relevant to the feature path. Normally inspect no more than 12 source/config/test files in one invocation; expand only with a concrete reason.
-- Do not dump the repository tree, scan every module, generate architecture docs/knowledge graphs, edit application source, or invent paths.
-
-## Operating model
-
-**One invocation may perform multiple bounded read-only investigation steps.** The unit of control is a meaningful decision boundary, not an individual search.
-
-1. **Assess:** read the existing plan contract (if any), SPEC, and relevant state.
-2. **Investigate:** run several focused searches and inspect relevant files. Follow entry points to the owning component, one or more analogous patterns, critical dependencies, and applicable tests/configuration.
-3. **Synthesize:** record evidence-backed findings, scope, constraints, risks, and unresolved questions.
-4. **Persist:** update the feature-plan contract once the investigation batch has meaningful results or before stopping.
-5. **Transition:** ask one focused human question and stop if blocked; otherwise continue investigation if a material gap remains; when ready, present the summary and request approval.
-
-Do not stop merely because one search or a mechanical category is complete. Do stop when the next step requires product intent, a business rule, a material scope/architecture decision, human-provided repository evidence, or approval.
-
-## Investigation strategy
-
-Prioritize in this order, but cover related items together when the same evidence answers several questions:
-
-1. **Intent:** problem and business goal confirmed by the human or authoritative SPEC.
-2. **Entry path:** handler, endpoint, job, CLI, event, or caller that initiates the change.
-3. **Ownership:** responsible module/service and its evidence path.
-4. **Scope:** explicit in-scope and out-of-scope boundaries.
-5. **Dependencies:** important integrations, persistence, configuration, and call paths.
-6. **Existing patterns:** a comparable implementation, or a documented search that found none.
-7. **Constraints and risks:** compatibility, security, performance, migration, deployment, operational failure modes.
-8. **Open questions:** resolve blocking uncertainties; retain non-blocking questions with explicit rationale.
-
-Use the cheapest search that can answer the question. Search symbols, route names, types, configuration keys, imports/callers, tests, and migration names. Inspect the smallest useful file set and cite paths for every repository-derived claim. A path is evidence of location, not proof that a behavior works; inspect the relevant implementation/test where needed.
-
-If tools are available, execute searches and inspect files directly. If repo access is unavailable, emit one compact search request for the human to run and stop. Never claim a search was performed when it was not.
-
-## Human questions and approvals
-
-- Ask only when the answer requires human knowledge or changes product behavior, scope, compatibility policy, or another material decision.
-- Ask **one focused question at a time**, with a recommended answer when defensible.
-- Do not ask the human to locate code that the agent can search itself.
-- If a human answer is required, persist current findings and the question, then stop. Resume with `/understand <FEATURE>`.
-- When investigation is ready, summarize the proposed intent, scope, key evidence, patterns, constraints, risks, and non-blocking unknowns in chat. Ask for explicit approval.
-- Set `ready_for_design: true` and `understand_status: ready` only after explicit human approval. Do not treat silence or a generated report as approval.
-
-## Ready-for-design criteria
-
-All must hold before asking for final approval:
-
-- Problem statement and business goal are human-confirmed or grounded in the authoritative SPEC.
-- Domain and responsible components are evidence-backed.
-- In-scope and out-of-scope boundaries are explicit.
-- Each material in-scope component has an evidence path, or a clearly identified blocking unknown.
-- At least one analogous pattern is cited, or a targeted search and its “none found” result are recorded.
-- Material dependencies, constraints, and risks are captured, or their absence is explicitly justified.
-- No unresolved blocking questions remain.
-
-A failed or empty search is not evidence that a component does not exist. Record the attempted search and try a different symbol/entry path before concluding “none found.”
-
-## Durable output
-
-**Default: one file** in the consumer repository: `{context_dir}/<FEATURE>_PLAN.contract.yaml`. This contract is the resumable investigation state and the handoff consumed by `/design`.
-
-Do not create `UNDERSTAND.contract.yaml`: it only duplicated pointers to the feature plan. Do not create `<FEATURE>_PLAN.md` by default. Create that Markdown view only when the human asks for it or the evidence/rationale is substantial enough that a separate review document materially helps. If created, derive it from the contract and avoid independently maintained copies of facts.
-
-### Feature-plan contract shape
+### Contract shape
 
 ```yaml
 contract_version: "1"
@@ -99,47 +36,23 @@ title: "<short title>"
 understand_status: draft # draft | ready
 updated_at: "YYYY-MM-DD"
 ready_for_design: false
-
 intent:
   problem_statement: "<human-confirmed or SPEC-grounded>"
   business_goal: "<human-confirmed or SPEC-grounded>"
 summary: "<concise current understanding>"
-
 scope:
   in_scope: []
   out_of_scope: []
-
 domains: []
 components: []
-evidence_paths:
-  # - path: "src/..."
-  #   role: "entry | service | repository | config | test | migration | other"
-  #   claim: "What this path demonstrates"
-
-patterns:
-  # - id: PAT-001
-  #   summary: "Reusable behavior"
-  #   evidence_paths: ["src/..."]
-
+evidence_paths: [] # path, role: entry|service|repository|config|test|migration|other, claim
+patterns: [] # id, summary, evidence_paths
 dependencies: []
-constraints:
-  # - id: CON-001
-  #   category: compat | security | performance | deploy | migration | other
-  #   summary: "Constraint"
-  #   blocking: false
+constraints: [] # id, category: compat|security|performance|deploy|migration|other, summary, blocking
 risks: []
-open_questions:
-  # - id: Q-001
-  #   question: "Question"
-  #   blocking: true
-  #   why_blocking: "Decision affected"
-
+open_questions: [] # id, question, blocking, why_blocking
 assumptions: []
-searches:
-  # - query: "symbol or search intent"
-  #   result: "What was found, including none found"
-  #   evidence_paths: ["src/..."]
-
+searches: [] # query, result, evidence_paths
 approval:
   status: pending # pending | approved
   approved_at: null
@@ -148,27 +61,37 @@ downstream_skills:
   - design
 ```
 
-## Failure handling
+## Gates
 
-- Missing or vague intent: ask one focused question; do not invent product behavior.
-- No repository access: persist known intent, provide one targeted search request, and stop.
-- Search yields nothing: record the query/result and try a different entry path before declaring no pattern found.
-- Conflicting evidence: record the conflict and ask only if it changes the next safe step.
-- Existing approved plan with changed requirements: mark approval pending and explain which facts changed.
+- `/understand` with no intent in the message or SPEC → ask what to investigate.
+- `/understand "add OTP login"` → propose the feature id, then investigate that intent.
+- Brownfield only. Empty-spec greenfield goes to `/grillme` or `/to-spec`.
+- Set `ready_for_design: true` and `understand_status: ready` only after explicit human approval. Silence or the report is not approval.
+- Until then leave `ready_for_design: false`, `understand_status: draft`, and `approval.status` `pending`.
+- A requirement change on an approved plan sets `approval.status` back to `pending` and says which facts changed.
 
-## Forbidden
+## Done when
 
-- Whole-repository summaries, unbounded scans, or architecture documentation dumps.
-- Requiring a separate user turn for each search.
-- Creating a Markdown plan and rollup contract by default.
-- Claiming `ready_for_design` without explicit human approval.
-- Implementing code or invoking downstream skills.
+Ask for approval only when all of these hold:
 
-## Quality bar
+- The problem and the business goal are human-confirmed or taken from SPEC.
+- Domain and responsible components cite evidence paths.
+- In-scope and out-of-scope boundaries are explicit.
+- Each material in-scope component has an evidence path, or a blocking unknown.
+- One analogous pattern is cited, or a search records none found and includes the query.
+- Material dependencies, constraints, and risks are captured, or their absence is explicit.
+- No blocking open question remains.
 
-- [ ] Several safe searches are batched when they answer related questions.
-- [ ] Every codebase claim has a real evidence path.
-- [ ] The investigation is bounded and focused on the requested change.
-- [ ] Human questions are necessary, focused, and not answerable by repository search.
-- [ ] One durable contract is updated before stopping.
-- [ ] Approval and blocking unknowns are represented explicitly.
+The chat covers intent, scope, evidence, patterns, constraints, risks, and non-blocking unknowns, then asks for approval.
+
+## Stop and ask when
+
+- Intent is missing or vague. Ask one question. Do not invent behavior.
+- The repo is unavailable. Persist known intent, give one search request, and stop.
+- A search is empty. Record the query and the result, and try another entry path before concluding none found.
+- Evidence conflicts and the conflict changes the next safe step.
+- The next step needs product intent, a business rule, or a scope decision. Persist, ask, and stop. Resume with `/understand <FEATURE>`.
+
+## Next
+
+`/design <FEATURE>` after the human approves the plan.

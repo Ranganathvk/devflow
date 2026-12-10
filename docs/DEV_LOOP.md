@@ -8,7 +8,7 @@ Doc index: [README.md](README.md). Install: [GETTING_STARTED.md](GETTING_STARTED
 
 ```text
 Optional prelude (pick what you need):
-  /to-spec | /grillme | /understand | /system-hld | /slice
+  /to-spec | /grillme | /understand | /improve-code-architecture | /system-hld | /slice
 
 Core loop (per feature):
   /design <FEATURE> → /tdd → /tasksplit → /implement
@@ -51,6 +51,7 @@ flowchart TB
 | Existing codebase | `/understand` (attach `@artifacts/SPEC.md`) |
 | New product or major system shape | `/to-spec` or `/grillme` → `/system-hld` → `/slice` |
 | Large multi-feature change | `/slice` after `/understand` (`<FEATURE>_PLAN.contract.yaml`) or `/system-hld` (`SYSTEM_HLD.contract.yaml`) |
+| Brownfield architecture friction | `/improve-code-architecture`, then `/grillme` for the chosen scope |
 | Small focused change in known repo | `/understand` → `/design <FEATURE>` |
 
 ## Core commands
@@ -85,21 +86,36 @@ flowchart TB
 /implement
 ```
 
-## Lite route
+## Routes
+
+| Route | Typical sequence |
+|-------|------------------|
+| Lite | `/design` → `/implement <FEATURE>` when `needs_tasks: false`. `/slice` first only when the change is a catalog, not one feature. |
+| Standard | Prelude as needed → `/design` → `/tdd` → `/tasksplit` → `/implement` until the queue is empty |
+| Compliance-heavy | Standard, plus `/implement <TASK_ID>` per chunk and optional `/learn` |
 
 When `/design` sets `delivery.needs_tasks: false`, skip the queue and use `/implement <FEATURE>`, or keep a single `FEATURE:C1` from `/tasksplit`.
 
 ## Artifacts
 
-| Phase | Files |
-|-------|--------|
-| Spec | `artifacts/SPEC.md` |
-| Orientation | `<FEATURE>_PLAN.contract.yaml`; optional `<FEATURE>_PLAN.md` for human review |
-| System shape | `SYSTEM_HLD.*`, `FEATURE_SLICES.*` |
-| Feature | `<FEATURE>.contract.yaml`; optional `<FEATURE>_DESIGN.md` when separate review adds value; DB/API contracts only when needed; DB/API Markdown optional |
-| Tests / queue | `<FEATURE>_TDD.contract.yaml`, `<FEATURE>_TASKS.contract.yaml`; Markdown summaries are optional |
-| Per task (optional) | Review findings in chat; `<FEATURE>_C<n>_REVIEW.*` only when `/review ... save` is requested |
-| Working tree (optional) | `SECURITY_REVIEW.*` if `/security-review` is used |
+The folder is the resolved context directory (`artifacts/` by default). Contracts use `workflow_profile: devflow`. The contract is the handoff; Markdown is an optional design review or other derived view, not a second source of truth. Emit `_DB*`, `_API*`, `_TDD*`, and `_TASKS*` only when they apply.
+
+| Human doc | Machine contract |
+|-----------|------------------|
+| `artifacts/SPEC.md` | — |
+| *(optional plan review)* `<FEATURE>_PLAN.md` | `<FEATURE>_PLAN.contract.yaml` |
+| `artifacts/SYSTEM_HLD.md` | `artifacts/SYSTEM_HLD.contract.yaml` |
+| `artifacts/FEATURE_SLICES.md` | `artifacts/FEATURE_SLICES.contract.yaml` |
+| *(optional design review)* `<FEATURE>_DESIGN.md` | `<FEATURE>.contract.yaml` |
+| *(optional DB review)* `<FEATURE>_DB.md` | `<FEATURE>_DB.contract.yaml` when `needs_db` |
+| *(optional API review)* `<FEATURE>_API.md` | `<FEATURE>_API.contract.yaml` when `needs_api` |
+| *(optional test plan)* `<FEATURE>_TDD.md` | `<FEATURE>_TDD.contract.yaml` |
+| *(optional task summary)* `<FEATURE>_TASKS.md` | `<FEATURE>_TASKS.contract.yaml` |
+| `<FEATURE>_C<n>_REVIEW.md` *(optional `/review`)* | `<FEATURE>_C<n>_REVIEW.contract.yaml` |
+| `artifacts/SECURITY_REVIEW.md` *(optional)* | `artifacts/SECURITY_REVIEW.contract.yaml` |
+| `artifacts/LEARNINGS.md` (append-only) | `<FEATURE>_C<n>_LEARN.contract.yaml` |
+
+`/review` reports in chat by default and writes the review pair only when asked. `/security-review` and `/learn` are optional.
 
 ## Advanced (optional)
 

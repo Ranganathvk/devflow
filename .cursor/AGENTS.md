@@ -20,13 +20,13 @@ Agents reading this harness must consult these inputs in order before acting on 
 | Order | Path | Role |
 |-------|------|------|
 | 1 | The `AGENTS.md` materialized for the current agent (this file's content) | Harness rules, read order, rotation policy |
-| 2 | `artifacts/SPEC.md` | What we are building — **high-level product intent only** (goals, boundary, requirements); not technical or low-level design (that lives in HLD/LLD) |
+| 2 | `artifacts/SPEC.md` | What we are building — **high-level product intent only** |
 | 3 | `artifacts/PROJECT_STATE.md` (when present) | Where we are now — decisions, active work, blockers |
 | 4 | The relevant `SKILL.md` for the requested slash command, if any | Bounded workflow module |
 
 If `artifacts/SPEC.md` is unfilled or placeholder-heavy, align with the human via `/to-spec` (when a requirements doc exists), `/grillme`, or `/understand` (attach `@artifacts/SPEC.md`) before any large change. Same for `PROJECT_STATE.md`.
 
-## Context directory (configurable)
+## Context directory
 
 Workflow files (SPEC, PROJECT_STATE, contracts, design docs) live under a **context directory** at the repo root. Canonical skills and contracts use the token **`artifacts/`** in paths (not a hardcoded folder name).
 
@@ -42,92 +42,38 @@ Repo installs **materialize** `artifacts/` paths to the resolved name in synced 
 
 Python (`devflow-ai` package): `devflow_ai.config.resolve_context_dir(repo_root)`, `materialize_context_paths(text, dir)`.
 
-## Dev Loop (single workflow)
+## Rules every skill follows
 
-One workflow for all projects. **Optional prelude** skills depend on repo state. Full doc: [docs/DEV_LOOP.md](../docs/DEV_LOOP.md).
+Skills state only what is specific to them. These rules apply to every skill:
 
-### Optional prelude (pick what you need)
+1. **Paths.** Resolve `{context_dir}` as above. Feature IDs match `^[A-Z][A-Z0-9_]{1,31}$`. Task IDs match `^[A-Z][A-Z0-9_]{1,31}:C[1-9][0-9]*$` (`<FEATURE>:C<n>`).
+2. **Files over chat.** Contracts in `artifacts/` are the state. Never treat chat history as the source of truth. Never invent scope, requirements, or repository evidence.
+3. **Evidence.** Every repo claim cites an inspected path. An empty search is not proof of absence; record the query and try another entry point.
+4. **Bounded reads.** Inspect at most 12 source, config, or test files per invocation unless you state why you need more. No whole-repo dumps or architecture documents. One invocation may batch related steps. Stop for a human decision, missing evidence, or the skill's done condition — not because one search finished.
+5. **Questions.** Ask only what the repo cannot answer. One question per message, with a recommended answer. Pick-one options go on separate lines (`A` / `B` / `C`).
+6. **Approval.** Set `*_status: approved` or `ready_for_design: true` only after the human explicitly approves in this conversation. Silence or your own summary is not approval. Never approve your own output. A material change after approval resets that status to draft.
+7. **Scope.** Write only the files listed in that skill's Outputs. Markdown is an optional derived view, including an optional design review, never a second source of truth. No empty placeholder files. Do not edit application source unless that skill's Outputs include it.
+8. **Handoff.** Never run the next skill yourself. End with the files written, numbered open questions, and the next command.
 
-| Skill | When |
-|-------|------|
-| `/to-spec` | Requirements document exists — synthesize `artifacts/SPEC.md` (no interview) |
-| `/grillme` | Spec is thin, fuzzy, or needs interview-driven refinement |
-| `/understand` | Existing codebase — targeted investigation + PLAN |
-| `/improve-code-architecture` | Brownfield — scan for deepening opportunities; markdown report then grill |
-| `/system-hld` | System shape needed before slicing |
-| `/slice` | Large scope — feature catalog before per-feature work |
+## SPEC stays product-level
 
-### Core loop (per feature)
+`artifacts/SPEC.md` is high-level product intent: who, what problem, boundary, requirements, success criteria, and intent-level risks. It does not hold stack, API, schema, deployment, or module structure — those belong in `SYSTEM_HLD` or feature design. When a source or an answer includes that detail, record the product implication or an open item, and leave the mechanics for `/system-hld` or `/design`.
 
-```text
-/design <FEATURE> → /tdd <FEATURE> → /tasksplit <FEATURE>
-→ /implement   # next pending task, or lite FEATURE; repeat until empty
-```
+## Workflow and artifacts
 
-`/design` asks what to build, classifies delivery (`needs_db`, `needs_api`, `needs_tasks`), and emits DB/API artifacts when needed — no separate `/feature-*` commands.
+Prelude skills, the per-feature loop, routes, and the artifact catalog live in [docs/DEV_LOOP.md](../docs/DEV_LOOP.md).
 
-`/review` is **optional** (Devflow checklist **or** a third-party review skill).
+Contracts use **`workflow_profile: devflow`** unless marked legacy deprecated. Downstream skills consume `artifacts/SPEC.md` plus the relevant compact `*.contract.yaml`, not full HLD prose or chat history. Conditional artifacts (`_DB*`, `_API*`, `_TDD*`, `_TASKS*`) exist only when their delivery flags say so.
 
-### Other commands
+## Session
 
-- `/implement` / `/implement <FEATURE>` / `/implement <TASK_ID>` — implementation (queue-next or lite)
-- `/review`, `/security-review`, `/learn` — optional
-
-### Suggested routes
-
-| Route | Typical sequence |
-|-------|------------------|
-| Lite | `/slice` → `/design` → `/implement <FEATURE>` when `needs_tasks: false` |
-| Standard | prelude as needed → `/design` → `/tdd` → `/tasksplit` → `/implement` until empty |
-| Compliance-heavy | standard + `/implement <TASK_ID>` per chunk + `/learn` |
-
-Existing-repo safe-change principles: [docs/DELTA_PRINCIPLES.md](../docs/DELTA_PRINCIPLES.md).
-
-## Default session command order
-
-1. Read this harness.
-2. Read `artifacts/SPEC.md` for goals, constraints, and success criteria.
-3. Read `artifacts/PROJECT_STATE.md` (if present) for decisions, active work, and blockers.
-4. If the user invoked a `/<command>`, read the matching `SKILL.md` and follow it literally.
-5. Execute the task; update `artifacts/PROJECT_STATE.md` when completion or material facts change.
-6. Only then propose follow-ups — prefer updating files over long summaries.
-
-## Context rotation
-
-- **Rotate out.** Once a slice of work is done, capture outcomes, decisions, and next steps in `artifacts/PROJECT_STATE.md`; avoid relying on thread history for facts.
-- **Rotate in.** After compaction or a new session, re-read the sources above before continuing — do not assume the transcript is complete.
-- **SPEC vs state.** `artifacts/SPEC.md` changes rarely (intent). `artifacts/PROJECT_STATE.md` changes often (progress). Keep that separation.
-- **Downstream skills must not reload entire prior narratives.** They consume `artifacts/SPEC.md` plus the relevant compact `*.contract.yaml`, not full HLD prose or full chat history.
-
-## Artifact pattern
-
-Contracts are durable machine handoffs. Create a human-readable document when it adds distinct review/context value or the human requests it; do not pair files mechanically.
-
-All workflow contracts use **`workflow_profile: devflow`** unless marked legacy deprecated.
-
-| Human doc | Machine contract |
-|-----------|------------------|
-| *(optional plan review)* `artifacts/<FEATURE>_PLAN.md` | `artifacts/<FEATURE>_PLAN.contract.yaml` |
-| `artifacts/SYSTEM_HLD.md` | `artifacts/SYSTEM_HLD.contract.yaml` |
-| `artifacts/FEATURE_SLICES.md` | `artifacts/FEATURE_SLICES.contract.yaml` |
-| *(optional design review)* `artifacts/<FEATURE>_DESIGN.md` | `artifacts/<FEATURE>.contract.yaml` |
-| *(optional DB review)* `<FEATURE>_DB.md` | `<FEATURE>_DB.contract.yaml` *(when `needs_db`)* |
-| *(optional API review)* `<FEATURE>_API.md` | `<FEATURE>_API.contract.yaml` *(when `needs_api`)* |
-| *(optional test plan)* `<FEATURE>_TDD.md` | `<FEATURE>_TDD.contract.yaml` |
-| *(optional task summary)* `<FEATURE>_TASKS.md` | `<FEATURE>_TASKS.contract.yaml` |
-| `artifacts/<FEATURE>_C<n>_REVIEW.md` *(optional `/review`)* | `artifacts/<FEATURE>_C<n>_REVIEW.contract.yaml` |
-| `artifacts/SECURITY_REVIEW.md` *(optional `/security-review`)* | `artifacts/SECURITY_REVIEW.contract.yaml` |
-| `artifacts/LEARNINGS.md` (append-only sections) | `artifacts/<FEATURE>_C<n>_LEARN.contract.yaml` |
-
-Contracts are stability-critical. Downstream skills consume contracts, not prose. For TDD and task splitting, the YAML contract is the default durable output; the skill reports a concise matrix/table in chat. Optional Markdown summaries are derived views of the contract, not independently maintained sources of truth. `/review` reports in chat by default and writes the review pair only when persistence is requested.
-
-Conditional artifacts (`_DB*`, `_API*`, `_TDD*`, `_TASKS*`) emit only when applicable; record skips in `<FEATURE>.contract.yaml` via `delivery` flags.
+Follow the read order above, then the invoked `SKILL.md`. When the work changes a fact or finishes a slice, update `artifacts/PROJECT_STATE.md` before suggesting a follow-up. After compaction or a new session, re-read this harness, SPEC, and PROJECT_STATE; do not treat the transcript as complete. SPEC changes rarely (intent). PROJECT_STATE changes often (progress).
 
 ## Skill discovery
 
 - Canonical skills live under `core/skills/<name>/SKILL.md`.
 - Agent-specific paths (e.g. `.cursor/skills/<name>/SKILL.md`, `.claude/skills/<name>/SKILL.md`) are **derived** by the installer. See `adapters/<agent>/` for each tool's discovery convention.
-- To add a skill: author it under `core/skills/`, then re-sync.
+- To add a skill: author it under `core/skills/` from `core/templates/SKILL.template.md`, then re-sync.
 - Old names (`/feature-*`, `/plan-feature`) are unused — use `/design`.
 
 ## Hooks (allowed responsibilities)
@@ -136,11 +82,10 @@ Hooks may **only** summarize, generate contracts, checkpoint state, or trim cont
 
 ## Forbidden in agent sessions
 
-- Generating large unbounded code in one shot (violates "no mega prompts" and "vertical implementation").
-- Horizontal whole-system passes (all DB → all APIs → all UI) — work one vertical feature at a time.
+- Generating large unbounded code in one shot.
+- Horizontal whole-system passes (all DB → all APIs → all UI).
 - Editing derived `AGENTS.md` / `SKILL.md` mirrors instead of the canonical source under `core/`.
-- Treating chat history as durable state — update files instead.
-- Marking `artifacts/SPEC.md` "approved" — the human owns that.
+- Marking `artifacts/SPEC.md` approved — the human owns that.
 - Invoking deprecated `/feature-*` skills for new work — use `/design`.
 
 ---
