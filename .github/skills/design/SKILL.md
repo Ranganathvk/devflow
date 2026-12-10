@@ -1,85 +1,35 @@
 ---
 name: design
 description: >-
-  Design a feature in one bounded investigation-and-synthesis pass. Bundles safe impact analysis,
-  research, design, and conditional DB/API contracts; stops for material human decisions and final
-  design approval. Invoke /design FEATURE, /design "description", or /design to ask for intent.
+  Design one feature into a contract and stop for whole-design approval.
+  Invoke /design FEATURE, /design "description", or /design FEATURE approved.
 ---
 
 # /design [<FEATURE> | "description"] [approved]
 
-## Purpose
-
-Turn confirmed feature intent into a reviewable design and a machine-readable feature contract with the fewest useful interactions. Perform related read-only analysis together; do not require a separate invocation for each mechanical stage.
-
-Downstream: `/tdd <FEATURE>` → `/tasksplit <FEATURE>` → `/implement`.
-
-This skill never edits application source or invokes downstream skills.
-
-## Invocation
-
-- `/design`: ask what feature/change to design if intent is not already clear from SPEC or the user message.
-- `/design "add OTP login"`: propose a feature ID and begin.
-- `/design OTP_LOGIN`: create or resume the draft.
-- `/design OTP_LOGIN approved`: explicitly approve the currently presented complete design, if no blocking questions remain.
-- If a feature contract already exists, resume it; do not overwrite approved decisions or silently reset status.
+Outcome: `artifacts/<FEATURE>.contract.yaml` is a coherent draft, or `design_status: approved` after the human approves this design.
 
 ## Inputs
 
-- Required: `artifacts/SPEC.md`.
-- Brownfield required: `artifacts/<FEATURE>_PLAN.contract.yaml` with `ready_for_design: true` and `approval.status: approved`. If missing or unapproved, stop and suggest `/understand <FEATURE>`.
-- Optional: `artifacts/FEATURE_SLICES.contract.yaml`, `artifacts/SYSTEM_HLD.contract.yaml`.
-- Required for repository impact analysis: consumer repo access.
-- Do not treat unbounded chat as a spec or invent unconfirmed product behavior.
+- **Required:** `artifacts/SPEC.md`.
+- **Brownfield required:** `artifacts/<FEATURE>_PLAN.contract.yaml` with `ready_for_design: true` and `approval.status` `approved`. If that plan is missing or unapproved, stop and suggest `/understand <FEATURE>`.
+- **Optional:** `artifacts/FEATURE_SLICES.contract.yaml` and `artifacts/SYSTEM_HLD.contract.yaml`.
+- **Required for impact:** the consumer repo, read-only.
 
-## Operating model
+## Outputs
 
-One invocation may complete multiple safe, related steps:
+| Path | When |
+|------|------|
+| `artifacts/<FEATURE>.contract.yaml` | Always. Canonical feature state and approval. |
+| `artifacts/<FEATURE>_DESIGN.md` | Optional when separate human review adds value or is requested. Derive it from the contract. |
+| `artifacts/<FEATURE>_DB.contract.yaml` | Only when `delivery.needs_db` is true |
+| `artifacts/<FEATURE>_API.contract.yaml` | Only when `delivery.needs_api` is true |
+| `artifacts/<FEATURE>_DB.md` | Optional readable view when a separate data review helps or is requested |
+| `artifacts/<FEATURE>_API.md` | Optional readable view when a separate interface review helps or is requested |
 
-1. **Load and validate** SPEC, approved brownfield plan (if applicable), slices/HLD, and any existing feature contract.
-2. **Investigate** the relevant code path read-only. Trace entry point, owner, dependencies, patterns, tests, and relevant configuration. Normally inspect no more than 12 source/config/test files; expand only with a concrete reason.
-3. **Synthesize** the behavior, scope, acceptance criteria, delivery flags, design choice, failure paths, observability, security, compatibility, migration/deployment concerns, and operational risks relevant to this feature.
-4. **Classify** `needs_db`, `needs_api`, and `needs_tasks` with rationale.
-5. **Persist** the feature design and contract; emit DB/API contracts only when applicable.
-6. **Review boundary:** if a material product, architecture, compatibility, security, or migration decision needs human input, ask one focused question and stop. Otherwise present the coherent design for explicit approval.
+The feature contract is the handoff. Markdown is derived from it.
 
-Do not stop after an individual search or mechanical analysis category. Stop when human knowledge/approval is required, evidence is unavailable, a blocking risk cannot be resolved safely, or the design is ready for review.
-
-## Delivery classification
-
-Infer from confirmed intent, SPEC, brownfield evidence, and system context. Record rationale in `delivery.notes`.
-
-| Flag | True when | False when |
-|---|---|---|
-| `needs_db` | Persistence, entities, schema, or migrations change | No durable data/store impact |
-| `needs_api` | HTTP/RPC/events/CLI interface or external integration changes | Internal-only change without interface impact |
-| `needs_tasks` | Scope is non-trivial and benefits from an approved task queue | A single bounded vertical slice is safe and reviewable |
-
-Do not guess when uncertainty materially changes the design. Ask one targeted question and preserve the rest of the analysis as draft.
-
-## Approval and resume semantics
-
-- Initial invocation should complete the safe investigation/design work possible from available evidence and produce a coherent draft, not just create a skeleton.
-- If one material decision is unresolved, record it in `open_questions[]`, keep `design_status: draft`, ask one focused question, and stop. Resume with `/design <FEATURE>`.
-- When all blocking questions are resolved, show the design summary, key evidence, acceptance criteria, delivery flags, risks, and artifacts. Ask for explicit whole-design approval.
-- `/design <FEATURE> approved` approves the **entire currently presented draft**, not a stage. Only accept it when no blocking questions remain and `design.compatibility.blocking` is not true.
-- Any material scope/design change after approval resets `design_status: draft` and requires approval again.
-- Set `design_status: approved` only after explicit human approval. `/tdd` must refuse otherwise.
-
-## Output artifacts
-
-| Path | Default |
-|---|---|
-| `artifacts/<FEATURE>.contract.yaml` | Always; canonical structured feature state and approval |
-| `artifacts/<FEATURE>_DESIGN.md` | Optional when separate human review adds value or is requested; derive from the feature contract |
-| `artifacts/<FEATURE>_DB.contract.yaml` | Only when `delivery.needs_db: true` |
-| `artifacts/<FEATURE>_API.contract.yaml` | Only when `delivery.needs_api: true` |
-| `artifacts/<FEATURE>_DB.md` | Optional when separate data-design review materially helps or requested |
-| `artifacts/<FEATURE>_API.md` | Optional when separate interface-design review materially helps or requested |
-
-The feature contract is the downstream handoff and is the only required design artifact. Present the coherent design, evidence, acceptance criteria, delivery flags, and risks in chat for approval. Create `<FEATURE>_DESIGN.md` only when separate human review adds distinct value or the human requests it; derive it from the contract rather than independently maintaining facts. Optional DB/API Markdown is likewise a readable view, not a second source of truth. Record conditional outputs through `delivery` flags; do not create empty placeholder documents.
-
-## Feature contract shape
+### Feature contract
 
 ```yaml
 contract_version: "1"
@@ -92,7 +42,6 @@ approved_at: null
 spec_path: "artifacts/SPEC.md"
 feature_plan_contract_path: null
 feature_slices_contract_path: null
-
 summary: "<problem and intended outcome>"
 in_scope: []
 out_of_scope: []
@@ -109,7 +58,7 @@ design:
   security: []
   compatibility:
     blocking: false # true while an unresolved compatibility risk blocks approval and /implement
-    notes: [] # short risks, or an explicit non-issue
+    notes: []
   migration_and_deployment: []
 delivery:
   delivery_profile: lite # lite | standard | heavy
@@ -123,9 +72,9 @@ risks: []
 assumptions: []
 ```
 
-## Conditional DB contract
+### DB contract
 
-Write only when `needs_db: true`.
+Write `artifacts/<FEATURE>_DB.contract.yaml` only when `delivery.needs_db` is true.
 
 ```yaml
 contract_version: "1"
@@ -143,9 +92,9 @@ backfill_and_rollback: []
 open_questions: []
 ```
 
-## Conditional API contract
+### API contract
 
-Write only when `needs_api: true`.
+Write `artifacts/<FEATURE>_API.contract.yaml` only when `delivery.needs_api` is true.
 
 ```yaml
 contract_version: "1"
@@ -163,31 +112,39 @@ observability: []
 open_questions: []
 ```
 
-## Failure handling
+## Gates
 
-- Missing SPEC: seed from template or suggest `/grillme`; do not fabricate product intent.
-- Missing/unapproved brownfield plan: stop and suggest `/understand <FEATURE>`.
-- No repository access: make only clearly labeled assumptions, provide one compact targeted evidence request, and keep the design draft.
-- Conflicting evidence: record the conflict and ask if it changes a material decision.
-- Blocking compatibility risk: set `design.compatibility.blocking: true` and do not mark design approved until that flag is false or the human explicitly re-scopes the risk. Blocking security or migration risks likewise keep `design_status: draft` until resolved or re-scoped.
-- Missing acceptance criteria: ask a focused question; do not proceed to `/tdd`.
+- `/design` with no clear intent → ask what to design.
+- `/design "add OTP login"` → propose a feature id matching `^[A-Z][A-Z0-9_]{1,31}$` and begin.
+- `/design <FEATURE>` → create or resume the draft. Do not overwrite approved decisions or silently reset status.
+- One unresolved material decision → record it in `open_questions`, keep `design_status: draft`, ask one question, and stop. Resume with `/design <FEATURE>`.
+- `/design <FEATURE> approved` approves the entire currently presented draft, not a stage. Accept it only when no blocking question remains and `design.compatibility.blocking` is not true.
+- Any material scope or design change after approval resets `design_status` to draft and requires approval again.
+- Set `design_status: approved` only after explicit human approval. `/tdd` must refuse otherwise.
+- A blocking compatibility risk sets `design.compatibility.blocking` true. Keep `design_status: draft` until that flag is false or the human re-scopes the risk. An unresolved security or migration risk does the same.
+- Missing acceptance criteria → one question. Do not send the work to `/tdd` yet.
+## Delivery
 
-## Forbidden
+Infer the flags from confirmed intent, SPEC, brownfield evidence, and system context. Record the rationale in `delivery.notes`. Ask one question when uncertainty would change the design, and keep the rest as draft.
 
-- One invocation per mechanical design stage.
-- Treating stage approvals as a substitute for whole-design approval.
-- Setting `design_status: approved` without explicit human approval.
-- Emitting DB/API artifacts when the matching delivery flag is false.
-- Creating duplicate Markdown contracts by default for DB/API details.
-- Editing application source or invoking `/tdd`, `/tasksplit`, or `/implement` in this invocation.
-- Running whole-repository scans or generating architecture dumps.
+| Flag | True when |
+|------|-----------|
+| `needs_db` | Persistence, entities, schema, or migrations change |
+| `needs_api` | An HTTP, RPC, event, CLI, or external integration changes |
+| `needs_tasks` | The change is safer behind an approved task queue than as one lite implement |
 
-## Quality bar
+## Done when
 
-- [ ] Safe impact analysis and related research are batched into one invocation.
-- [ ] Product intent and every material decision are confirmed or explicitly left blocking.
-- [ ] Repository claims cite inspected paths; no unsupported behavior claims.
-- [ ] Acceptance criteria, delivery flags, and conditional contracts agree.
-- [ ] Design Markdown is omitted unless it adds distinct review value or is requested.
-- [ ] Security, failure paths, observability, compatibility, and migration are considered where relevant.
-- [ ] Final approval applies to the coherent complete draft; downstream TDD remains blocked until approved.
+- The draft states behavior, scope, acceptance criteria, the three delivery flags, the chosen approach, and the risks that apply (failure, security, compatibility, migration).
+- DB and API contracts exist only for flags that are true, and they agree with those flags.
+- When nothing blocking remains, the chat summary asks for explicit whole-design approval.
+
+## Stop and ask when
+
+- SPEC is missing. Suggest `/grillme` or `core/templates/SPEC.template.md`. Do not fabricate product intent.
+- The repo is unavailable. Label the assumptions, ask for one piece of evidence, and stay in draft.
+- Evidence conflicts and the conflict would change a material decision.
+
+## Next
+
+After approval, `/tdd <FEATURE>`. `/implement` is a later invocation: lite when `delivery.needs_tasks` is false, otherwise after `/tasksplit`.

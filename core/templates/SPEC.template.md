@@ -65,4 +65,4 @@ Bullets — explicitly deferred decisions. Each open item should name **what** i
 
 ---
 
-*Version:* initial draft; refine via `/grillme` before invoking `/architect`.
+*Version:* initial draft; refine via `/grillme` before `/system-hld` or `/design`.

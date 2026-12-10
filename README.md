@@ -335,7 +335,7 @@ flowchart TB
 
 | Situation | Start with |
 |-----------|------------|
-| Requirements / PRD already exists | `/to-spec` |
+| Requirements / PRD already exists | `/to-spec` (synthesis into a product SPEC; adapted from [mattpocock/skills](https://github.com/mattpocock/skills) `to-spec`) |
 | Spec vague or empty | `/grillme` |
 | Existing codebase | `/understand` + `@artifacts/SPEC.md` |
 | New product / system shape | `/to-spec` or `/grillme` → `/system-hld` → `/slice` |

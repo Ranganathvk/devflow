@@ -107,10 +107,10 @@ devflow/
 
 Each skill is **modular and reusable** and defines at minimum:
 
-- Purpose; when to invoke  
-- Required inputs; forbidden inputs  
-- Exact workflow steps; expected outputs  
-- Files mutated; context budget guidance; failure handling
+- Outcome; when to invoke  
+- Inputs and outputs, including the contract shape  
+- Gates, done-when conditions, and when to stop and ask  
+- The next command; shared rules live in `core/AGENTS.md`
 
 Do **not** author giant monolithic skills.
 
