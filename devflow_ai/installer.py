@@ -122,6 +122,9 @@ def sync_artifacts(
 
     skills_dest.mkdir(parents=True, exist_ok=True)
     keep: set[str] = set()
+    # Only directories this installer wrote carry the marker. Prune deletes
+    # those when the skill leaves core/. Unmarked folders are user skills.
+    managed_marker = ".devflow-managed"
 
     for skill_dir in sorted(core_skills.iterdir()):
         if not skill_dir.is_dir():
@@ -138,19 +141,22 @@ def sync_artifacts(
         if context_dir is not None:
             skill_text = materialize_context_paths(skill_text, context_dir)
         (dest_dir / "SKILL.md").write_text(skill_text, encoding="utf-8")
+        (dest_dir / managed_marker).write_text("devflow\n", encoding="utf-8")
         keep.add(name)
         lines.append(f"Synced skill: {name}")
 
     if prune_stale:
         for existing in skills_dest.iterdir():
-            if existing.is_dir() and existing.name not in keep:
+            if not existing.is_dir() or existing.name in keep:
+                continue
+            if (existing / managed_marker).is_file():
                 shutil.rmtree(existing)
                 lines.append(f"Removed stale skill: {existing.name}")
+            else:
+                lines.append(f"Left user skill unchanged: {existing.name}")
 
-        for existing in skills_dest.iterdir():
-            if not existing.is_dir():
-                continue
-            nested = existing / existing.name
+        for name in sorted(keep):
+            nested = skills_dest / name / name
             if nested.is_dir():
                 shutil.rmtree(nested)
                 lines.append(f"Removed nested duplicate: {nested}")

@@ -1,43 +1,55 @@
 ---
 name: devflow-setup
 description: >-
-  Initializes Devflow in the current repository after the Cursor plugin is
-  installed. Creates devflow.context.yaml, SPEC.md, and PROJECT_STATE.md
-  without overwriting existing files. Use when setting up Devflow in a project.
+  Initializes Devflow in the current repository after the plugin is installed.
+  Creates devflow.context.yaml, SPEC.md, and PROJECT_STATE.md without
+  overwriting existing files. Use when setting up Devflow in a project.
 disable-model-invocation: true
 ---
 
 # /devflow-setup — Initialize this project
 
-## Purpose
+Outcome: the repo has a context manifest, `{context_dir}/SPEC.md`, and `{context_dir}/PROJECT_STATE.md`, and nothing that already existed was overwritten.
 
-Create the minimal project-local state required by Devflow. Plugin installation
-provides the skills; this command initializes the repository that will use them.
+## Inputs
 
-## Workflow
+- The current workspace, which must be the project root.
+- An existing `devflow.context.yaml` when one is present. Read `context_dir` from it.
+- Templates bundled with this skill: [the manifest](references/devflow.context.template.yaml), [the SPEC template](references/SPEC.template.md), and [the state template](references/PROJECT_STATE.template.md). Those copies match `core/templates/` in the framework repo.
 
-1. Confirm the current workspace is the intended project root.
-2. If `devflow.context.yaml` exists, read `context_dir` and use it.
-3. Otherwise ask for a context folder name, recommending `artifacts`, then
-   create `devflow.context.yaml` from
-   [the manifest template](references/devflow.context.template.yaml).
-4. Create the resolved context directory if missing.
-5. If `<context_dir>/SPEC.md` is missing, copy
-   [the SPEC template](references/SPEC.template.md).
-6. If `<context_dir>/PROJECT_STATE.md` is missing, copy
-   [the state template](references/PROJECT_STATE.template.md), replacing
-   `{context_dir}` with the resolved folder name.
-7. Do not create reference contracts. Workflow skills create contracts only
-   when they are needed.
-8. Report created and preserved paths. Suggest `/to-spec <path>` when a source
-   requirements document exists; otherwise suggest `/grillme spec`.
+## Outputs
 
-## Safety
+| Path | When |
+|------|------|
+| `devflow.context.yaml` | Missing. Includes `context_dir` and a `checks` list for `/implement` and `/change`. |
+| `<context_dir>/SPEC.md` | Missing |
+| `<context_dir>/PROJECT_STATE.md` | Missing. Replace the `{context_dir}` token with the resolved folder name. |
+
+Create the context directory when it is missing.
+
+Do not create reference contracts. Workflow skills create contracts only when they are needed.
+
+## Gates
 
 - Never overwrite or merge an existing manifest, SPEC, or project-state file.
 - Never copy `core/`, `.cursor/skills/`, or adapter files into the project.
 - Never initialize outside the current workspace.
 - If the workspace root is unclear, ask before writing.
+- If `devflow.context.yaml` is missing, ask for a context folder name and recommend `artifacts`.
+
+## Done when
+
+- The chat lists paths created and paths preserved.
+- The next command matches the repo:
+  - Application source is already present and the change is small → `/change`.
+  - Application source is present and the change will be sliced, or it needs more than about 12 files → `/understand`.
+  - A requirements document exists → `/to-spec <path>`.
+  - Otherwise → `/grillme spec`.
+
+## Stop and ask when
+
+- The workspace root is unclear.
+- A manifest, SPEC, or project-state file already exists and the human expected it to be replaced. Leave it untouched.
 
 ## Expected result
 

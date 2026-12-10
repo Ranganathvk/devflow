@@ -59,7 +59,8 @@ marketplaces re-index on push (or re-import to pick up brand-new plugins).
 ```text
 Optional prelude: /to-spec | /grillme | /understand | /system-hld | /slice
 
-Core loop: /design FEATURE → /tdd → /tasksplit → /implement
+Small change: /change
+Core loop: /design FEATURE → /tasksplit → /implement
 # optional: /review or a third-party review skill
 ```
 
@@ -91,7 +92,7 @@ chmod +x ../devflow/installer/install.sh
 ../devflow/installer/install.sh .
 ```
 
-The installer copies `core/` and `adapters/`, seeds `artifacts/`, and syncs to `.cursor/`.
+The installer copies `core/` and `adapters/`, seeds `artifacts/`, and syncs `.cursor/`, `.claude/`, and `.github/skills/`. Skill folders without a `.devflow-managed` marker are left in place.
 
 Or use the CLI:
 
@@ -131,7 +132,7 @@ devflow-ai cursor install --scope global    # all Cursor projects (keeps {contex
 
 Canonical skills under `core/skills/` use **`{context_dir}/`**; repo install **materializes** it to your folder in agent mirrors.
 
-Then run **`/understand`** when working in an existing repo, or **`/grillme`** when shaping spec from scratch.
+Then run **`/change`** for a small fix in an existing repo, **`/understand`** when the change will be sliced or needs more than about 12 files, or **`/grillme spec`** when shaping a spec from scratch.
 
 ## Optional per-feature modules
 
@@ -139,7 +140,8 @@ Then run **`/understand`** when working in an existing repo, or **`/grillme`** w
 |---------|------|
 | `/implement <TASK_ID>` | Explicit task invoke |
 | `/security-review` | Optional security scan of uncommitted changes |
-| `/learn` | Optional after a completed task |
+| `/change` | Bug fix or one-task feature: one approval, then implement and check |
+| `/learn` | Deprecated alias. `/implement` appends lessons when they are durable |
 
 All design work (questions, research, DB, API classification) runs inside **`/design`**.
 

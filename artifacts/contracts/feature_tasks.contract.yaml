@@ -1,5 +1,5 @@
 # Reference shape for artifacts/<FEATURE>_TASKS.contract.yaml
-# Emitted by /tasksplit — Dev Loop task queue.
+# Emitted by /tasksplit — cases live in the TDD contract; this file is the queue.
 
 contract_version: "1"
 artifact: feature_tasks
@@ -9,21 +9,15 @@ tasks_status: draft
 current_task: null
 feature_contract_path: "artifacts/AUTH.contract.yaml"
 tdd_contract_path: "artifacts/AUTH_TDD.contract.yaml"
-
 summary: "<one sentence>"
-tasks: []
-  # - id: AUTH:C1
-  #   status: pending
-  #   summary: "..."
-  #   depends_on: []
-  #   scope_in: []
-  #   scope_out: []
-  #   implements_cases: [TC-001]
-
+tasks:
+  - id: AUTH:C1
+    status: pending
+    summary: "<one line>"
+    depends_on: []
+    scope_in: []
+    scope_out: []
+    implements_cases: []
 ordered_sequence: []
-
 open_questions: []
 assumptions: []
-
-downstream_skills:
-  - implement

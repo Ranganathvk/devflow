@@ -8,7 +8,9 @@ One line: the vertical feature or stage actively in flight (e.g. `AUTH — /desi
 
 ## Active workflow stage
 
-Pick one: `spec-alignment` / `system-shape` / `design` / `tdd` / `tasksplit` / `implement` / `review` / `learn`.
+Pick one: `spec-alignment` / `system-shape` / `design` / `tasksplit` / `implement` / `change` / `review`.
+
+`tdd` and `learn` remain readable as deprecated aliases for one release. Prefer `tasksplit` and `implement`.
 
 ## Recent decisions
 

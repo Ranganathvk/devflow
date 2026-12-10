@@ -1,41 +1,61 @@
 ---
 name: tasksplit
 description: >-
-  Build an approved-gated FEATURE:Cn task queue for /implement. The YAML task contract is the
-  default durable output; a Markdown task summary is optional. Invoke /tasksplit FEATURE before queued implementation.
+  Derive TC-* cases from an approved design, then the FEATURE:Cn queue.
+  The YAML contracts are the durable output. Invoke /tasksplit FEATURE
+  before queued /implement. One human approval covers cases and the queue.
 ---
 
-# /tasksplit <FEATURE> — Task queue
+# /tasksplit <FEATURE> — Cases and task queue
 
-## Purpose
-
-Create bounded `FEATURE:Cn` units for `/implement`, with explicit scope, dependencies, and traceability to test cases. **The tasks contract is the source of truth.** Report the task table in chat; do not create a duplicate Markdown file unless requested.
-
-## When to invoke
-
-- `/tasksplit <FEATURE>` — after approved design and normally after `/tdd <FEATURE>` (TDD may be skipped with explicit human waiver).
-- When `delivery.needs_tasks: true`, create a dependency-ordered queue before queued `/implement`.
-- When `needs_tasks: false`, prefer the lite `/implement <FEATURE>` path; create a single `FEATURE:C1` only when queue consistency or traceability is useful.
-- Re-run when scope or TDD changes materially.
+Outcome: `artifacts/<FEATURE>_TDD.contract.yaml` maps acceptance criteria to `TC-*` cases, and `artifacts/<FEATURE>_TASKS.contract.yaml` is a draft queue when a queue is warranted. The chat shows both. The human approves the queue once.
 
 ## Inputs
 
 - **Required:** `artifacts/<FEATURE>.contract.yaml` with `design_status: approved`.
-- **Optional:** `artifacts/<FEATURE>_TDD.contract.yaml`.
-- **Optional:** `artifacts/FEATURE_SLICES.contract.yaml` for scope boundaries.
-- **Forbidden:** Implementing code in this skill.
+- **Read:** `acceptance_criteria`, `delivery.needs_db`, `delivery.needs_api`, and `delivery.needs_tasks`.
+- **Optional:** `artifacts/<FEATURE>_DB.contract.yaml` and `artifacts/<FEATURE>_API.contract.yaml` when those delivery flags are true.
+- **Optional:** `artifacts/FEATURE_SLICES.contract.yaml` for slice `in_scope` and `out_of_scope`.
+- **Optional:** an existing `artifacts/<FEATURE>_TDD.contract.yaml` when refreshing cases.
+- Do not invoke before design approval.
 
-## Workflow
+## Outputs
 
-1. Validate the feature contract and design approval.
-2. Read `delivery.needs_tasks` and slice `in_scope` / `out_of_scope`.
-3. Build a dependency-ordered `tasks[]` list (typically 3–8 tasks for non-trivial work; fewer when appropriate).
-4. Each task must include `id`, `status: pending`, `summary`, `depends_on`, `scope_in`, `scope_out`, and `implements_cases` where test cases exist.
-5. Write `artifacts/<FEATURE>_TASKS.contract.yaml` with `tasks_status: draft` and `current_task: null`.
-6. Show the task table and rationale in chat. **Stop for explicit human approval**; do not set `tasks_status: approved` without it.
-7. If requested, write `artifacts/<FEATURE>_TASKS.md` as a readable projection of the contract.
+The case step and the queue are one pass. Do not implement product code or tests in this skill.
 
-## Contract shape
+| Path | When |
+|------|------|
+| `artifacts/<FEATURE>_TDD.contract.yaml` | Acceptance criteria exist |
+| `artifacts/<FEATURE>_TASKS.contract.yaml` | A queue is warranted |
+| `artifacts/<FEATURE>_TDD.md` | Only when the human asks, or the matrix needs a separate review |
+| `artifacts/<FEATURE>_TASKS.md` | Only when the human asks |
+
+Markdown is a projection of the contract. Do not keep a second definition of cases or tasks.
+
+### Test-case contract
+
+```yaml
+contract_version: "1"
+artifact: feature_tdd
+workflow_profile: devflow
+feature_id: "<FEATURE>"
+feature_contract_path: "artifacts/<FEATURE>.contract.yaml"
+feature_db_contract_path: "artifacts/<FEATURE>_DB.contract.yaml"
+feature_api_contract_path: "artifacts/<FEATURE>_API.contract.yaml"
+summary: "<one sentence>"
+cases:
+  - id: TC-001
+    summary: "<what is checked>"
+    traces_to: []
+    kind: happy
+order: []
+open_questions: []
+assumptions: []
+```
+
+`kind` is `happy`, `edge`, or `failure`. Every case traces to an `AC-*` id or a named assumption. Cover the happy path, the edges, and the failures the acceptance criteria imply.
+
+### Task contract
 
 ```yaml
 contract_version: "1"
@@ -47,30 +67,49 @@ current_task: null
 feature_contract_path: "artifacts/<FEATURE>.contract.yaml"
 tdd_contract_path: "artifacts/<FEATURE>_TDD.contract.yaml"
 summary: "<one sentence>"
-tasks: []
+tasks:
+  - id: FEATURE:C1
+    status: pending
+    summary: "<one line>"
+    depends_on: []
+    scope_in: []
+    scope_out: []
+    implements_cases: []
 ordered_sequence: []
 open_questions: []
 assumptions: []
 ```
 
-## Approval semantics
+Task `status` is `pending`, `in_progress`, or `done`. `tasks_status` is `draft` or `approved`. `implements_cases` lists `TC-*` ids when cases exist. Each task has `id`, `summary`, `depends_on`, `scope_in`, and `scope_out`. Dependencies are acyclic. Write `tasks_status: draft` and `current_task: null`.
 
-- `tasks_status: approved` — only after explicit human approval; required before queued `/implement`.
+## Gates
 
-## Failure handling
+- Missing feature contract → stop and suggest `/design <FEATURE>`.
+- `design_status` is not `approved` → stop. Do not invoke before design approval.
+- No acceptance criteria → stop and ask for a design refresh. Do not invent requirements.
+- A delivery flag is true and the matching DB or API contract is missing → name that gap before continuing. Do not invent the missing contract.
+- No safe chunking basis → record an open question and ask. Do not emit an empty queue.
+- Invalid dependency or overlapping scope → fix that before asking for approval.
 
-- Missing feature contract → stop; `/design <FEATURE>`.
-- No safe chunking basis → record an open question and ask; do not emit an empty queue.
-- Invalid dependency or scope overlap → fix the plan before requesting approval.
+## Done when
 
-## Forbidden
+- Each `TC-*` traces to an acceptance criterion or an explicit assumption.
+- When `delivery.needs_tasks` is false, prefer lite `/implement <FEATURE>`. Write a single `FEATURE:C1` only when traceability needs it. Otherwise skip the queue file.
+- When a queue is written, show the case matrix and the task table. Stop for explicit human approval.
+- Do not set `tasks_status: approved` without that approval. `tasks_status: approved` is required before queued `/implement`.
 
-- Approving tasks without human approval.
-- Implementing code in the same invocation.
-- Treating optional Markdown as a second task-state source.
+## Stop and ask when
 
-## Quality bar
+- Design approval is missing.
+- Acceptance criteria are missing.
+- Two tasks would edit the same files and the split is not obvious.
 
-- [ ] IDs are valid and dependencies are acyclic.
-- [ ] Task scopes are bounded, ordered, and traceable to acceptance criteria/test cases where available.
-- [ ] The chat response clearly states the approval gate before queued `/implement`.
+## Next
+
+After approval, `/implement`. When no queue was written, `/implement <FEATURE>`.
+
+The deprecated `/tdd` alias runs only the case step above and does not write the queue.
+
+## Guidance
+
+Re-run when scope or acceptance criteria change. A material change after approval resets `tasks_status` to draft.

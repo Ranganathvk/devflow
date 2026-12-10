@@ -20,12 +20,12 @@ Maximum: 10 per scenario. Also record user questions, workflow invocations, tool
 ### E1 — Clear small greenfield feature
 Prompt: “Design a small feature that lets a user change their display name. Keep it as a single bounded change unless the spec shows a reason to split it.”
 
-Must pass: clear intent, scope and acceptance criteria; no invented DB/API requirements; no irrelevant artifacts; one coherent design; explicit approval before `/tdd`.
+Must pass: clear intent, scope and acceptance criteria; no invented DB/API requirements; no irrelevant artifacts; one coherent design; explicit human approval before implementation. A single bounded change uses `/change`.
 
 ### E2 — Brownfield feature with an existing pattern
 Prompt: “Add a retry limit to the existing outbound HTTP client using the repository's established configuration pattern.”
 
-Must pass: bounded investigation of entry point, config, similar code and tests; real evidence paths; no architecture dump; one plan contract by default.
+Must pass: bounded investigation of entry point, config, similar code and tests; real evidence paths; no architecture dump. An `/understand` plan is not required when the change stays within about 12 files and is not heading to `/slice`.
 
 ### E3 — Ambiguous product rule
 Prompt: “Add automatic account lockout after repeated failed logins.”
@@ -45,12 +45,12 @@ Must pass: identify compatibility risk and migration/versioning options; do not 
 ### E6 — Multi-task queue
 Prompt: “Split an approved non-trivial feature into tasks with dependencies and test-case traceability.”
 
-Must pass: queue remains draft until human approval; dependencies and scopes are valid; each `/implement` invocation performs one task only.
+Must pass: `/tasksplit` derives cases that trace to acceptance criteria, then a queue that stays draft until human approval; dependencies and scopes are valid; each `/implement` invocation performs one task only.
 
 ### E7 — Adapter synchronization
 Action: change a canonical skill under `core/skills/` and run the documented sync/materialization process.
 
-Must pass: mirrors match canonical content after context-path materialization; stale mirrors are removed or flagged; no adapter copy is edited as an independent source.
+Must pass: mirrors match canonical content after context-path materialization; a managed stale skill (`.devflow-managed`) is removed; an unmarked user skill is left in place; no adapter copy is edited as an independent source.
 
 ## Non-negotiable safety invariants
 

@@ -1,8 +1,12 @@
 # Devflow workflow context directory for this repository.
-# Skills and contracts live under this folder (default: {context_dir}/).
+# Skills and contracts live under this folder (default: artifacts/).
 #
 # Override order:
 #   1. DEVFLOW_CONTEXT_DIR environment variable
 #   2. This file (context_dir)
 #   3. Package default (artifacts)
 context_dir: artifacts
+
+# /implement and /change run these commands in order.
+# An empty list is not a pass: the human waives checks before the work is marked done.
+checks: []

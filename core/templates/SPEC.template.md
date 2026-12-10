@@ -8,8 +8,8 @@
 
 | Belongs in SPEC | Defer elsewhere |
 |-----------------|-----------------|
-| Goals, users, product boundary, in/out of scope | System structure, major components → **`SYSTEM_HLD`** (`/grillme hld`, `/system-hld`) |
-| Functional & non-functional requirements (testable, technology-agnostic) | APIs, events, schemas, data models → **`<FEATURE>_DESIGN`** (`/grillme lld`, `/design`) |
+| Goals, users, product boundary, in/out of scope | System structure, major components → **`SYSTEM_HLD`** (`/system-hld`) |
+| Functional & non-functional requirements (testable, technology-agnostic) | APIs, events, schemas, data models → **feature design** (`/design`) |
 | Locked design principles & success criteria (measurable at product level) | Frameworks, languages, libraries, file layout, deployment topology |
 | Risks & open items at **intent** level (“auth model unclear”) | Implementation detail (“use JWT in header X”, “table `users` column …”) |
 

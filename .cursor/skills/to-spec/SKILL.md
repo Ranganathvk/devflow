@@ -57,4 +57,4 @@ Do not write HLD, LLD, contracts, or tickets.
 
 ## Guidance
 
-Point implementation and testing mechanics at Open items that name when they must be resolved (`/system-hld`, `/design`, `/tdd`). Do not start `/understand` unless the human asks.
+Point implementation and testing mechanics at Open items that name when they must be resolved (`/system-hld`, `/design`, `/tasksplit`). Do not start `/understand` unless the human asks.

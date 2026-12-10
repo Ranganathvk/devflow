@@ -26,12 +26,14 @@ This skill does not mark tasks `done`, approve its own work as final, or rewrite
 - **Required:** Resolved `<TASK_ID>` matching `^[A-Z][A-Z0-9_]{1,31}:C[1-9][0-9]*$`, or explicit paths plus human waiver for ad-hoc (`ADHOC:1` only if authorized).
 - **Required:** `{context_dir}/SPEC.md` — read Design principles, Implementation rules, and Human code ownership.
 - **Required:** Concrete change set from `git diff`, `git show`, PR, or paths supplied by the human.
-- **Optional:** Tasks, TDD, legacy plan contracts, and `PROJECT_STATE.md` for scope and traceability.
+- **Optional:** `{context_dir}/<FEATURE>_TASKS.contract.yaml`, `{context_dir}/<FEATURE>_TDD.contract.yaml`, and `{context_dir}/PROJECT_STATE.md` for scope and traceability.
 - **Forbidden:** Treating chat as the diff or inventing files reviewed.
 
 ## Resolve TASK_ID
 
-1. `current_task` on `*_TASKS.contract.yaml` (or legacy `*_PLAN.contract.yaml`) if set.
+1. `current_task` on `*_TASKS.contract.yaml` when it is set.
+
+Never look for `current_task` on `<FEATURE>_PLAN.contract.yaml`. That file is the `/understand` plan and has no task cursor.
 2. Else the most recently `done` task on an approved tasks contract (if several features match, ask).
 3. Else `PROJECT_STATE.md` / the user's message.
 4. Else stop and ask for `/review <TASK_ID>`; do not demand `/implement`.
@@ -58,7 +60,7 @@ artifact: task_review
 task_id: "<FEATURE>:C<n>"
 feature_id: "<FEATURE>"
 review_basename: "<FEATURE>_C<n>"
-plan_contract_path: "{context_dir}/<FEATURE>_PLAN.contract.yaml" # null if unused
+tasks_contract_path: "{context_dir}/<FEATURE>_TASKS.contract.yaml" # null when no queue
 agent_checklist_completed: true
 agent_ready_for_signoff: false # true only with zero blocking findings
 findings: []
