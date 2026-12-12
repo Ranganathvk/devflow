@@ -22,6 +22,11 @@ on:
         options:
           - "false"
           - "true"
+      temperature:
+        description: Sampling temperature. Empty uses SKILL_EVAL_TEMPERATURE or 0. A model that rejects 0 is retried once without the field.
+        required: false
+        default: ""
+        type: string
   schedule:
     # Monthly, on whatever SKILL_EVAL_MODEL names. Dispatch can override it.
     - cron: "0 3 1 * *"
@@ -67,7 +72,11 @@ jobs:
           if [ "${{ inputs.judge }}" = "true" ]; then
             JUDGE_FLAG="--judge"
           fi
-          devflow-ai eval --all --model "$MODEL" --variants "$VARIANTS" $JUDGE_FLAG
+          TEMP_FLAG=""
+          if [ -n "${{ inputs.temperature }}" ]; then
+            TEMP_FLAG="--temperature ${{ inputs.temperature }}"
+          fi
+          devflow-ai eval --all --model "$MODEL" --variants "$VARIANTS" $JUDGE_FLAG $TEMP_FLAG
       - uses: actions/upload-artifact@v4
         if: always()
         with:

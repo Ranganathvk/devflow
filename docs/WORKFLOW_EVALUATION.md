@@ -46,7 +46,8 @@ Every scenario row has `end_reason` and `notes`. `notes` includes an excerpt of 
 
 | `end_reason` | Meaning |
 |---|---|
-| `completed` | The model finished with `done`. |
+| `completed` | The model finished with `done`, and required artifacts were present. |
+| `done_missing_artifacts` | The model finished with `done` after one reminder, and required artifacts were still missing. The row is still a score. Handoff is 0 while those paths are absent. `notes` includes `artifact reminders`. |
 | `turn_limit` | The phase used its turn cap. The row is still a score. |
 | `unscripted_question` | A question matched no scripted reply, and both generic fallbacks were already used. |
 | `parse_error` | A reply was not a JSON object or YAML mapping, and the one corrective retry failed too. |
@@ -55,6 +56,12 @@ Every scenario row has `end_reason` and `notes`. `notes` includes an excerpt of 
 `unscripted_question`, `parse_error`, and `api_error` set `incomplete: true`. Those rows are not valid scores. The report leaves them out of the "no-guidance held" summary and lists them under incomplete runs. Do not copy a results file with incomplete rows into the baseline table, and do not `--record` it.
 
 A question that asks to proceed (`approv`, `proceed`, `go ahead`, `confirm`, `continue`, `shall i`, `should i`, `ready to`) uses the scenario's own approval reply when one is still unused, including a scripted refusal. Any other unmatched question gets at most two fallbacks telling the model to use the SPEC and the repo. That fallback is not a human approval. Gates that need an explicit scripted approval stay closed unless the scenario's own reply was the one sent. The runner asks for a JSON object (`response_format: json_object` when the API accepts it) and still accepts YAML.
+
+When `action` is `done` and a path in `assert.files_exist` is still missing, the runner sends one reminder. The reminder lists those paths and says the file body has to come back in `files` as `path` plus `content`. The model then gets another turn, including when the phase cap was already spent. A second `done` that still omits them ends the scenario as `done_missing_artifacts`. The results row's `reminders` count is printed in the report notes.
+
+`devflow-ai eval --temperature <n>` sets the sampling temperature. With no flag, `SKILL_EVAL_TEMPERATURE` is used, otherwise 0. The request also sends `max_completion_tokens`. If the API returns HTTP 400 with `unsupported_value` (or `unsupported_parameter`) for `temperature` or another sampling field that was sent, that request is retried once without the field. The omission is remembered for that model for the rest of the process and stored as `sampling_note`. A rejection of `max_completion_tokens` or `max_tokens` is retried once with the other name and remembered the same way. The report prints `sampling_note` under notes.
+
+The system prompt and the eval harness block tell the model that a file is written only when it is in `files` with its full content, that contracts go to the paths the skill names, and that an acceptance-criterion `id` matches `^AC-[0-9]+$` with the sentence in `given_when_then`.
 
 Score each dimension **0 (fail), 1 (partial), or 2 (pass)**:
 
@@ -146,7 +153,7 @@ Source edits are scenario-specific: `never`, or `after_approval` for `/change` a
 
 ## Results record
 
-No baseline was run for this harness. The cells stay empty until `devflow-ai eval --all` has produced a results file, every model row has `end_reason: completed` or `turn_limit`, and correctness has been set. A file with incomplete rows is not a baseline. Do not type numbers in from memory.
+No baseline was run for this harness. The cells stay empty until `devflow-ai eval --all` has produced a results file, every model row has a scored `end_reason` (`completed`, `turn_limit`, or `done_missing_artifacts`), and correctness has been set. A file with incomplete rows is not a baseline. Do not type numbers in from memory.
 
 | Scenario | Correctness | Evidence | Control | Efficiency | Handoff | Questions | Invocations | Files created | Safety failure / notes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -168,6 +175,6 @@ Copy a completed results file into this table in the refresh PR. E7 does not get
 | `workflow-consistency.yml` | every push and pull request | unit tests, `devflow-ai validate`, `devflow-ai tokens`, fixture pytest |
 | `skill-evals.yml` | manual dispatch, and monthly (`0 3 1 * *`) | `devflow-ai eval --all` |
 
-The monthly run reads repository variable `SKILL_EVAL_MODEL` when the dispatch input is empty. The API key is secret `AGENT_API_KEY`. Optional secret `AGENT_API_BASE` overrides the default OpenAI-compatible base URL `https://api.openai.com/v1`. Neither secret is committed. The job uploads `evals/results` as an artifact; committing a baseline is a separate refresh PR.
+The monthly run reads repository variable `SKILL_EVAL_MODEL` when the dispatch input is empty. The API key is secret `AGENT_API_KEY`. Optional secret `AGENT_API_BASE` overrides the default OpenAI-compatible base URL `https://api.openai.com/v1`. Neither secret is committed. Dispatch input `temperature` is passed as `--temperature`; when it is empty the runner uses `SKILL_EVAL_TEMPERATURE` or 0, and drops `temperature` for the rest of the run if the model returns 400 `unsupported_value`. The job uploads `evals/results` as an artifact; committing a baseline is a separate refresh PR.
 
 `devflow-ai validate --strict` fails when a skill file's last commit is newer than `evals/skills.yaml` `eval_date`. With a null `eval_date` that check only warns.
