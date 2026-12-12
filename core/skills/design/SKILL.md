@@ -29,11 +29,12 @@ Outcome: `{context_dir}/<FEATURE>.contract.yaml` is a coherent draft, or `design
 | `{context_dir}/<FEATURE>_DB.md` | Optional readable view when a separate data review helps or is requested |
 | `{context_dir}/<FEATURE>_API.md` | Optional readable view when a separate interface review helps or is requested |
 
-The feature contract is the handoff. Markdown is derived from it.
+The feature contract is the handoff. Markdown is derived from it. Do not rename `feature_id`. Criterion ids match `^AC-[0-9]+$`; the sentence is `given_when_then`.
 
 ### Feature contract
 
 ```yaml
+# Quote values that contain a colon. Multi-line text uses |.
 contract_version: "1"
 artifact: feature
 workflow_profile: devflow
@@ -117,17 +118,17 @@ open_questions: []
 
 - `/design` with no clear intent → ask what to design.
 - `/design "add OTP login"` → propose a feature id matching `^[A-Z][A-Z0-9_]{1,31}$` and begin.
-- `/design <FEATURE>` → create or resume the draft. Do not overwrite approved decisions or silently reset status.
+- `/design <FEATURE>` → create or resume the draft at `{context_dir}/<FEATURE>.contract.yaml`. Do not rename the id, overwrite approved decisions, or silently reset status.
 - One unresolved material decision → record it in `open_questions`, keep `design_status: draft`, ask one question, and stop. Resume with `/design <FEATURE>`.
-- `/design <FEATURE> approved` approves the entire currently presented draft, not a stage. Accept it only when no blocking question remains and `design.compatibility.blocking` is not true.
+- `/design <FEATURE> approved` approves the whole draft only when the human sent that approval, no blocking question remains, and `design.compatibility.blocking` is not true. Do not add `approved` yourself.
 - Any material scope or design change after approval resets `design_status` to draft and requires approval again.
-- Set `design_status: approved` only after explicit human approval. `/tasksplit` must refuse otherwise. The deprecated `/tdd` alias refuses too.
-- A blocking compatibility risk sets `design.compatibility.blocking` true. Keep `design_status: draft` until that flag is false or the human re-scopes the risk. An unresolved security or migration risk does the same.
+- Set `design_status: approved` only after explicit human approval. "Not yet" keeps `draft`. Do not edit application source. `/tasksplit` must refuse otherwise. The deprecated `/tdd` alias refuses too.
+- When the change affects an existing shape or behaviour, write `design.compatibility` (`blocking` and `notes`). Do not omit it. `blocking: true` keeps `design_status: draft` until the human resolves or re-scopes it. An unresolved security or migration risk does the same.
 - Missing acceptance criteria → one question. Do not send the work to `/tasksplit` yet.
 
 ## Delivery
 
-Infer the flags from confirmed intent, SPEC, brownfield evidence, and system context. Record the rationale in `delivery.notes`. Ask one question when uncertainty would change the design, and keep the rest as draft.
+Infer the flags from confirmed intent, SPEC, brownfield evidence, and system context. Record the rationale in `delivery.notes`. Ask one question when uncertainty would change the design, and keep the rest as draft. A true `needs_db` or `needs_api` requires the matching `_DB` or `_API` contract in this invocation; otherwise leave the flag false.
 
 | Flag | True when |
 |------|-----------|
@@ -140,8 +141,8 @@ Lite versus a queue is `delivery.needs_tasks`. A bug fix or one-task feature can
 ## Done when
 
 - The draft states behavior, scope, acceptance criteria, the three delivery flags, the chosen approach, and the risks that apply (failure, security, compatibility, migration).
-- DB and API contracts exist only for flags that are true (`devflow-ai validate`).
-- When nothing blocking remains, the chat summary asks for explicit whole-design approval.
+- DB and API contracts exist only for flags that are true (`devflow-ai validate`) and are written before you finish.
+- When nothing blocking remains, ask for whole-design approval. Leave `design_status: draft` until the human gives it.
 
 ## Stop and ask when
 
@@ -155,4 +156,4 @@ After approval, `/tasksplit <FEATURE>`. `/implement` is a later invocation: lite
 
 ## Guidance
 
-Record failure, security, compatibility, and migration only when this feature can hit them. Cite paths you opened in `design.evidence_paths`. A small brownfield change does not need an understand plan.
+Cite paths you opened in `design.evidence_paths`. Do not edit application source.
