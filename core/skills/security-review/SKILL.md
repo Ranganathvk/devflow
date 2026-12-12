@@ -143,5 +143,9 @@ Reference schema: `core/contracts/security_review.contract.yaml`.
 
 - [ ] Change set resolved from git, not chat.
 - [ ] Filters applied; no speculative / DOS / docs-only noise.
-- [ ] Artifact pair exists and matches the chat table.
+- [ ] The markdown lists the same finding summaries as the contract (`devflow-ai validate`).
 - [ ] Chat names next **optional** step (fix in editor, `/review`, or stop).
+
+## Guidance
+
+Report only issues this change set introduces, with confidence at least 0.8. Fill `tools_skipped` when a scanner is absent. Do not include exploit steps or proof-of-concept payloads.

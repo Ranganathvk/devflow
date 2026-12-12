@@ -38,3 +38,7 @@ Do not rewrite earlier dated sections.
 ## Next
 
 `/implement` when the queue still has pending work. Otherwise stop.
+
+## Guidance
+
+Append the dated section and stop. One to three bullets. Do not restate a lesson already in the file.

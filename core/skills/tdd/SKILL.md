@@ -36,9 +36,13 @@ No product code and no tests. This alias does not approve anything.
 
 ## Done when
 
-- Every `TC-*` traces to an acceptance criterion or an explicit assumption.
+- Case traceability passes `devflow-ai validate`.
 - The chat says this command is deprecated and names `/tasksplit <FEATURE>` as the next command.
 
 ## Next
 
 `/tasksplit <FEATURE>` to write the queue and request the one approval. Do not start `/implement` from this alias.
+
+## Guidance
+
+No hints of its own. Follow the case step in `/tasksplit` and stop before the queue.

@@ -20,7 +20,10 @@ app = typer.Typer(
         "Quick start:\n"
         "  devflow-ai install --scope repo\n"
         "  devflow-ai install --scope repo --agent cursor\n"
-        "  devflow-ai cursor install --scope repo"
+        "  devflow-ai cursor install --scope repo\n"
+        "  devflow-ai validate\n"
+        "  devflow-ai tokens\n"
+        "  devflow-ai eval --dry-run --all"
     ),
     no_args_is_help=True,
 )
@@ -156,6 +159,222 @@ for _agent_id in AGENTS:
     _agent_app = typer.Typer(help=f"{AGENTS[_agent_id].display_name} adapter commands.")
     app.add_typer(_agent_app, name=_agent_id)
     _register_agent_install(_agent_id, _agent_app)
+
+
+@app.command("validate")
+def validate_command(
+    path: Annotated[
+        Path,
+        typer.Option("--path", "-p", exists=True, file_okay=False, dir_okay=True, resolve_path=True),
+    ] = Path.cwd(),
+    strict: Annotated[
+        bool,
+        typer.Option("--strict", help="Treat a stale skill-eval record as an error."),
+    ] = False,
+) -> None:
+    """Check contracts, scenario files, and the skill-eval record."""
+    from devflow_ai.validate import skill_freshness_warnings, validate_repo
+
+    issues = validate_repo(path)
+    warnings = skill_freshness_warnings(path)
+    for issue in issues + warnings:
+        typer.echo(issue.format())
+    if issues or (strict and warnings):
+        raise typer.Exit(code=1)
+    typer.echo(f"validate: ok ({len(warnings)} stale-eval warning(s))")
+
+
+@app.command("tokens")
+def tokens_command(
+    path: Annotated[
+        Path,
+        typer.Option("--path", "-p", exists=True, file_okay=False, dir_okay=True, resolve_path=True),
+    ] = Path.cwd(),
+    base: Annotated[
+        str | None,
+        typer.Option("--base", help="Git ref to diff skill token estimates against."),
+    ] = None,
+) -> None:
+    """Print per-skill token estimates (characters // 4)."""
+    from devflow_ai.tokens import format_token_report, skill_token_rows
+
+    try:
+        rows = skill_token_rows(path, base=base)
+    except FileNotFoundError as exc:
+        typer.echo(f"tokens: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(format_token_report(rows))
+
+
+@app.command("eval")
+def eval_command(
+    path: Annotated[
+        Path,
+        typer.Option("--path", "-p", exists=True, file_okay=False, dir_okay=True, resolve_path=True),
+    ] = Path.cwd(),
+    all_scenarios: Annotated[bool, typer.Option("--all", help="Run every model scenario.")] = False,
+    scenario: Annotated[str | None, typer.Option("--scenario", help="Run one scenario id, such as E3.")] = None,
+    model: Annotated[str | None, typer.Option("--model", help="Model id sent to the API.")] = None,
+    variants: Annotated[
+        str,
+        typer.Option("--variants", help="Comma-separated: full, no-guidance."),
+    ] = "full",
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="List scenarios and exit. Does not call a model."),
+    ] = False,
+    results: Annotated[
+        Path | None,
+        typer.Option("--results", help="Existing results file to judge, score, or record."),
+    ] = None,
+    judge: Annotated[
+        bool,
+        typer.Option("--judge", help="Ask the model to set correctness to 0, 1, or 2."),
+    ] = False,
+    set_correctness: Annotated[
+        str | None,
+        typer.Option("--set-correctness", help="Rubric scores, for example E1=2,E3=1."),
+    ] = None,
+    record: Annotated[
+        bool,
+        typer.Option("--record", help="Update evals/skills.yaml from the full variant."),
+    ] = False,
+) -> None:
+    """Run skill scenarios, or score a results file. E7 is not a model eval."""
+    from devflow_ai.eval_runner import (
+        client_from_env,
+        find_framework_root,
+        format_report,
+        judge_scenario,
+        load_results,
+        load_scenarios,
+        model_scenarios,
+        parse_correctness_assignments,
+        parse_variants,
+        plan_dry_run,
+        prunable_skills,
+        run_eval,
+        set_correctness as apply_score,
+        update_skills_record,
+        write_results,
+        write_skills_file,
+    )
+    from devflow_ai.yamlutil import load_yaml
+    import yaml
+
+    try:
+        root = find_framework_root(path)
+        chosen = parse_variants(variants)
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"eval: {exc}", err=True)
+        raise typer.Exit(code=2) from None
+
+    if all_scenarios and scenario:
+        typer.echo("eval: pass --all or --scenario, not both", err=True)
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        if results is not None:
+            typer.echo("eval: --dry-run does not read or write a results file", err=True)
+            raise typer.Exit(code=2)
+        typer.echo(plan_dry_run(root, variants=chosen, model=model, scenario_id=scenario))
+        return
+
+    if results is not None and (all_scenarios or scenario):
+        typer.echo("eval: pass --results on its own, or run scenarios without it", err=True)
+        raise typer.Exit(code=2)
+
+    assignments = None
+    if set_correctness:
+        try:
+            assignments = parse_correctness_assignments(set_correctness)
+        except ValueError as exc:
+            typer.echo(f"eval: {exc}", err=True)
+            raise typer.Exit(code=2) from None
+
+    if results is not None:
+        if not results.is_file():
+            typer.echo(f"eval: results file not found: {results}", err=True)
+            raise typer.Exit(code=2)
+        document = load_results(results)
+        output = results
+    else:
+        if not all_scenarios and not scenario:
+            typer.echo("eval: pass --all, --scenario, or --results", err=True)
+            raise typer.Exit(code=2)
+        if not model:
+            typer.echo("eval: --model is required for a real run. Use --dry-run to skip the API.", err=True)
+            raise typer.Exit(code=2)
+        try:
+            catalog = load_scenarios(root)
+            selected = [item for item in catalog if item.get("id") == scenario] if scenario else model_scenarios(catalog)
+            if scenario and not selected:
+                raise ValueError(f"Unknown scenario {scenario}")
+            if scenario and selected[0].get("kind") == "static":
+                typer.echo(f"eval: {scenario} is static. {selected[0].get('reason', '')}")
+                return
+            client = client_from_env()
+        except (RuntimeError, ValueError) as exc:
+            typer.echo(f"eval: {exc}", err=True)
+            raise typer.Exit(code=1) from None
+        document = run_eval(
+            root,
+            model=model,
+            scenarios=[item for item in selected if item.get("kind") != "static"],
+            variants=chosen,
+            client=client,
+        )
+        output = write_results(root, document)
+
+    notes: list[str] = []
+    try:
+        if assignments:
+            for bucket in (document.get("variants") or {}).values():
+                for scenario_id, score in assignments.items():
+                    row = (bucket.get("scenarios") or {}).get(scenario_id)
+                    if row is None:
+                        raise ValueError(f"{scenario_id} is not in the results")
+                    apply_score(row, score, "rubric")
+            document["correctness"] = "rubric"
+        if judge:
+            judge_model = model or document.get("model")
+            if not isinstance(judge_model, str) or not judge_model:
+                raise RuntimeError("--judge needs --model")
+            client = client_from_env()
+            judged = True
+            for bucket in (document.get("variants") or {}).values():
+                for row in (bucket.get("scenarios") or {}).values():
+                    if row.get("error") or row.get("automatic_total") is None:
+                        judged = False
+                        continue
+                    scored = judge_scenario(client, judge_model, row)
+                    if scored is None:
+                        judged = False
+                        notes.append(f"{row.get('id')}: judge reply had no correctness line; left null")
+                    else:
+                        apply_score(row, scored, "judge")
+            document["correctness"] = "judge" if judged else document.get("correctness", "unscored")
+        if record:
+            skills_path = root / "evals" / "skills.yaml"
+            skills_doc = load_yaml(skills_path.read_text(encoding="utf-8"))
+            if not isinstance(skills_doc, dict):
+                raise ValueError("evals/skills.yaml is not a mapping")
+            notes.extend(update_skills_record(skills_doc, document))
+            write_skills_file(skills_path, skills_doc)
+    except (RuntimeError, ValueError) as exc:
+        typer.echo(f"eval: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+
+    if assignments or judge:
+        output.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    skills_doc = load_yaml((root / "evals" / "skills.yaml").read_text(encoding="utf-8"))
+    prunable = prunable_skills(document, skills_doc if isinstance(skills_doc, dict) else {})
+    typer.echo(format_report(document, prunable))
+    for note in notes:
+        typer.echo(note)
+    typer.echo(f"results: {output}")
+    if document.get("status") == "incomplete":
+        raise typer.Exit(code=1)
 
 
 def main() -> None:

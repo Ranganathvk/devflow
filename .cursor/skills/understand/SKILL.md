@@ -99,3 +99,7 @@ The chat covers intent, scope, evidence, patterns, constraints, risks, and non-b
 ## Next
 
 `/design <FEATURE>` after the human approves the plan.
+
+## Guidance
+
+Put the file you opened next to each component claim. One analogous pattern is enough, or one recorded search that found none and includes the query. Leave the design approach for `/design`.

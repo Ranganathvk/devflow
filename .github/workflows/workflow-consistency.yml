@@ -17,7 +17,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install test-only YAML parser
-        run: python -m pip install --disable-pip-version-check PyYAML
+      - name: Install devflow-ai and the Python eval fixture
+        run: |
+          python -m pip install --disable-pip-version-check -e .
+          python -m pip install --disable-pip-version-check -r evals/fixtures/py-service/requirements.txt
       - name: Check workflow consistency and safety invariants
         run: python -m unittest discover -s tests -v
+      # E7 (adapter sync) stays here: the mirror and stale-skill tests, not the model eval.
+      - name: Validate contracts and skill-eval catalog
+        run: devflow-ai validate
+      - name: Report per-skill token estimates
+        run: devflow-ai tokens
+      - name: Test the Python eval fixture
+        run: python -m pytest -q evals/fixtures/py-service

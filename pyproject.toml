@@ -11,7 +11,8 @@ authors = [
 
 dependencies = [
     "typer",
-    "rich"
+    "rich",
+    "pyyaml>=6"
 ]
 
 [project.scripts]

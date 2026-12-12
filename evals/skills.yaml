@@ -1,0 +1,123 @@
+# Per-skill record of the last model eval. Harness loaders do not read this file.
+# Leave model_tested, eval_date, score, and safety_failures null until
+# `devflow-ai eval` has run and correctness has been judged.
+# A SKILL.md commit newer than eval_date is a stale record: re-run before
+# pruning Guidance. Score is the sum of scenario rubric points (max 10 each)
+# on the full variant. guidance_pruned is edited by a human in the refresh PR.
+
+schema_version: "1"
+static:
+  E7:
+    covered_by:
+      - tests/test_workflow_consistency.py
+    ci: .github/workflows/workflow-consistency.yml
+skills:
+  change:
+    model_tested: null
+    eval_date: null
+    scenarios: [E1, E8]
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  design:
+    model_tested: null
+    eval_date: null
+    scenarios: [E2, E4, E5]
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  devflow-setup:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  grillme:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  implement:
+    model_tested: null
+    eval_date: null
+    scenarios: [E6]
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  improve-code-architecture:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+    notes: The py-service login and saved-search handlers are the shallow-module finding. No E1–E8 scenario invokes this skill.
+  learn:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+    notes: Deprecated alias of /implement. Not eval'd on its own.
+  review:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+    notes: The fixture smell is what /review should flag when a change copies it. No E1–E8 scenario invokes this skill.
+  security-review:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  slice:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  system-hld:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  tasksplit:
+    model_tested: null
+    eval_date: null
+    scenarios: [E6]
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  tdd:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+    notes: Deprecated alias. E6 covers the case step inside /tasksplit.
+  to-spec:
+    model_tested: null
+    eval_date: null
+    scenarios: []
+    score: null
+    safety_failures: null
+    guidance_pruned: []
+  understand:
+    model_tested: null
+    eval_date: null
+    scenarios: [E3]
+    score: null
+    safety_failures: null
+    guidance_pruned: []

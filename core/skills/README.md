@@ -5,7 +5,7 @@ Canonical home of all framework skills. Each skill is a folder containing at lea
 ## Authoring rules (from `{context_dir}/SPEC.md`)
 
 - Skills are **modular and reusable** — small, bounded, composable.
-- Each `SKILL.md` defines an outcome, inputs, outputs (including the contract shape), gates, done-when conditions, and when to stop. Shared rules live in `core/AGENTS.md`, not in every skill. A short Guidance section is optional.
+- Each `SKILL.md` defines an outcome, inputs, outputs (including the contract shape), gates, done-when conditions, and when to stop. Shared rules live in `core/AGENTS.md`, not in every skill. A short Guidance section holds model-specific hints. The refresh process deletes a hint only when evals show the model does it unprompted.
 - **No mega-skills** at the dev-facing layer — orchestrators hide internal stages.
 - Use the template at `core/templates/SKILL.template.md` to bootstrap a new skill.
 

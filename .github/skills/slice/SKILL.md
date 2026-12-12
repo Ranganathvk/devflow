@@ -68,11 +68,9 @@ Two routes. Pick from the inputs that exist. This is not a `/design` concern.
 ## Done when
 
 - Each feature is one user- or operator-visible outcome that can go through `/design` → `/implement` on its own.
-- Each id matches `^[A-Z][A-Z0-9_]{1,31}$` and is unique.
 - `in_scope` and `out_of_scope` are concrete enough for `/design <FEATURE>` to start.
-- `depends_on` lists only defined feature ids and is acyclic.
-- `suggested_sequence` lists every feature id once, in dependency order.
-- With an HLD, every `logical_containers` id is in some `primary_containers` or named in `open_questions`. With no HLD, features trace to plan `scope` and `components`.
+- IDs, acyclic `depends_on`, a complete `suggested_sequence`, and HLD container coverage pass `devflow-ai validate`.
+- With no HLD, features trace to plan `scope` and `components`.
 - Features stay inside SPEC non-goals. Prefer fewer, larger verticals.
 - Set `system_hld_contract_path` null when there is no HLD, and set `feature_plan_contract_path` on the repo-driven route.
 - Chat states the paths, the feature count, numbered open questions, and the first `/design` target.
