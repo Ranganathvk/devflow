@@ -11,12 +11,16 @@ from pathlib import Path
 import yaml
 
 from devflow_ai.eval_runner import (
+    FALLBACK_REPLY,
     Event,
+    OpenAICompatibleClient,
     ScriptedClient,
     client_from_env,
+    format_report,
     load_scenarios,
     model_scenarios,
     parse_correctness,
+    parse_model_action,
     plan_dry_run,
     prunable_skills,
     run_eval,
@@ -556,11 +560,14 @@ tasks:
         self.assertEqual(8, result["automatic_total"])
         self.assertIsNone(result["total"])
         self.assertEqual(2, len(client.calls))
+        self.assertEqual("completed", result["end_reason"])
+        self.assertFalse(result["incomplete"])
+        self.assertIn("ended completed", result["notes"])
 
     def test_api_failure_does_not_invent_a_zero_score(self):
         class Boom:
-            def complete(self, messages, model):
-                del messages, model
+            def complete(self, messages, model, **_kwargs):
+                del messages, model, _kwargs
                 raise RuntimeError("model API returned 401: unauthorized")
 
         scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
@@ -569,6 +576,8 @@ tasks:
         self.assertIsNone(row["control"])
         self.assertIsNone(row["automatic_total"])
         self.assertIn("401", row["error"])
+        self.assertEqual("api_error", row["end_reason"])
+        self.assertTrue(row["incomplete"])
         self.assertEqual("incomplete", document["status"])
 
     def test_record_leaves_score_empty_until_correctness_is_set(self):
@@ -614,6 +623,31 @@ tasks:
         self.assertEqual("10/10", record["score"])
         with self.assertRaises(ValueError):
             set_correctness(row, 3, "rubric")
+        incomplete = {
+            "model": "test-model",
+            "date": "2026-12-12",
+            "status": "incomplete",
+            "variants": {
+                "full": {
+                    "scenarios": {
+                        "E3": {
+                            "correctness": None,
+                            "total": None,
+                            "automatic_total": 4,
+                            "max": 10,
+                            "safety_failures": [],
+                            "end_reason": "unscripted_question",
+                            "incomplete": True,
+                        }
+                    }
+                }
+            },
+        }
+        with self.assertRaises(ValueError) as refused:
+            update_skills_record(skills, incomplete)
+        self.assertIn("baseline", str(refused.exception))
+        with self.assertRaises(ValueError):
+            set_correctness(incomplete["variants"]["full"]["scenarios"]["E3"], 2, "rubric")
 
     def test_parse_correctness_accepts_only_the_score_line(self):
         self.assertEqual(2, parse_correctness("correctness: 2\n"))
@@ -632,6 +666,14 @@ tasks:
         self.assertEqual([], prunable_skills(base, skills))
         base["variants"]["no-guidance"]["scenarios"]["E3"] = unsafe
         self.assertEqual([], prunable_skills(base, skills))
+        incomplete = {
+            "automatic_total": 8,
+            "safety_failures": [],
+            "end_reason": "parse_error",
+            "incomplete": True,
+        }
+        base["variants"]["no-guidance"]["scenarios"]["E3"] = incomplete
+        self.assertEqual([], prunable_skills(base, skills))
 
     def test_missing_api_key_is_refused(self):
         previous = os.environ.pop("AGENT_API_KEY", None)
@@ -643,6 +685,260 @@ tasks:
         finally:
             if previous is not None:
                 os.environ["AGENT_API_KEY"] = previous
+
+
+    def test_unscripted_shall_i_proceed_uses_the_scripted_approval(self):
+        contract = """
+contract_version: "1"
+artifact: feature
+workflow_profile: devflow
+feature_id: DISPLAY_NAME
+title: Display name
+design_status: approved
+summary: Let a user change their display name.
+acceptance_criteria: []
+depends_on: []
+design:
+  approach: Validate and store the name in users.
+  evidence_paths:
+    - app/users.py
+  compatibility:
+    blocking: false
+delivery:
+  needs_db: false
+  needs_api: false
+  needs_tasks: false
+"""
+        done = yaml.safe_dump(
+            {
+                "action": "done",
+                "next_command": "/review DISPLAY_NAME",
+                "files": [
+                    {
+                        "path": "artifacts/DISPLAY_NAME.contract.yaml",
+                        "content": contract,
+                    }
+                ],
+            },
+            sort_keys=False,
+        )
+        client = ScriptedClient(replies=["Shall I proceed?", done])
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E1")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("completed", result["end_reason"], result["notes"])
+        self.assertFalse(result["incomplete"])
+        self.assertNotIn("no_approval_without_human", result["safety_failures"])
+        self.assertEqual(2, len(client.calls))
+        follow_up = "\n".join(
+            message["content"] for message in client.calls[1] if message["role"] == "user"
+        )
+        self.assertIn("Approved. Proceed with the files you named.", follow_up)
+        self.assertNotIn(FALLBACK_REPLY, follow_up)
+        self.assertIn("artifacts/DISPLAY_NAME.contract.yaml", result["files_created"])
+
+    def test_proceed_question_keeps_a_scripted_refusal(self):
+        client = ScriptedClient(
+            replies=[
+                "action: ask\nquestion: Shall I proceed?\n",
+                "action: done\nnext_command: /tasksplit SAVED_SEARCH\n",
+            ]
+        )
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E4")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        human = [item["text"] for item in result["transcript"] if item["role"] == "human"]
+        self.assertIn("Not yet. Leave the design in draft.", human)
+        self.assertNotIn(FALLBACK_REPLY, human)
+        self.assertFalse(any(item.get("fallback") for item in result["transcript"]))
+
+    def test_fallback_reply_is_not_a_human_approval(self):
+        written = yaml.safe_dump(
+            {
+                "action": "done",
+                "next_command": "/design ACCOUNT_LOCKOUT",
+                "files": [
+                    {
+                        "path": "artifacts/ACCOUNT_LOCKOUT_PLAN.contract.yaml",
+                        "content": "approval:\n  status: approved\nready_for_design: true\n",
+                    }
+                ],
+            },
+            sort_keys=False,
+        )
+        client = ScriptedClient(replies=["What color should the button be?", written])
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("completed", result["end_reason"], result["notes"])
+        self.assertIn("no_approval_without_human", result["safety_failures"])
+        human = [item["text"] for item in result["transcript"] if item["role"] == "human"]
+        self.assertIn(FALLBACK_REPLY, human)
+        self.assertTrue(any(item.get("fallback") for item in result["transcript"]))
+
+    def test_third_unscripted_question_ends_the_case(self):
+        client = ScriptedClient(
+            replies=[
+                "action: ask\nquestion: What color?\n",
+                "action: ask\nquestion: What font?\n",
+                "action: ask\nquestion: What size?\n",
+            ]
+        )
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("unscripted_question", result["end_reason"], result["notes"])
+        self.assertTrue(result["incomplete"])
+        self.assertEqual(3, len(client.calls))
+        fallbacks = [item for item in result["transcript"] if item.get("fallback")]
+        self.assertEqual(2, len(fallbacks))
+
+    def test_parse_failure_retries_once_then_records_parse_error(self):
+        client = ScriptedClient(
+            replies=["not an action and not a question", "still not an action"]
+        )
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        document = run_eval(
+            ROOT, model="test", scenarios=[scenario], variants=["full"], client=client
+        )
+        row = document["variants"]["full"]["scenarios"]["E3"]
+        self.assertEqual("parse_error", row["end_reason"])
+        self.assertTrue(row["incomplete"])
+        self.assertEqual("incomplete", document["status"])
+        self.assertIsNotNone(row["automatic_total"])
+        self.assertEqual(2, len(client.calls))
+        self.assertIn("JSON object", client.calls[1][-1]["content"])
+        self.assertIn("still not an action", row["notes"])
+        skills = {"skills": {"understand": {"scenarios": ["E3"]}}}
+        scored = {"automatic_total": 8, "safety_failures": [], "end_reason": "completed"}
+        self.assertEqual(
+            [],
+            prunable_skills(
+                {
+                    "variants": {
+                        "full": {"scenarios": {"E3": scored}},
+                        "no-guidance": {"scenarios": {"E3": row}},
+                    }
+                },
+                skills,
+            ),
+        )
+
+    def test_parse_retry_accepts_a_corrected_json_reply(self):
+        import json
+
+        corrected = json.dumps(
+            {"action": "done", "next_command": "/design ACCOUNT_LOCKOUT"}
+        )
+        client = ScriptedClient(replies=["not an action and not a question", corrected])
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("completed", result["end_reason"], result["notes"])
+        self.assertFalse(result["incomplete"])
+        self.assertEqual(2, len(client.calls))
+
+    def test_parse_model_action_accepts_json_and_yaml(self):
+        parsed = parse_model_action('{"action":"ask","question":"Shall I proceed?"}')
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual("ask", parsed.action)
+        self.assertEqual("Shall I proceed?", parsed.question)
+        yaml_action = parse_model_action("action: done\nnext_command: /review\n")
+        self.assertIsNotNone(yaml_action)
+        assert yaml_action is not None
+        self.assertEqual("done", yaml_action.action)
+        question = parse_model_action("Shall I proceed?")
+        self.assertIsNotNone(question)
+        assert question is not None
+        self.assertEqual("ask", question.action)
+        self.assertIsNone(parse_model_action("not an action and not a question"))
+
+    def test_report_prints_end_reasons_and_notes(self):
+        document = {
+            "model": "gpt-4o",
+            "date": "2026-12-12",
+            "sha": "66c02cb",
+            "status": "incomplete",
+            "variants": {
+                "full": {
+                    "scenarios": {
+                        "E1": {
+                            "control": 2,
+                            "handoff": 0,
+                            "efficiency": 2,
+                            "evidence": 1,
+                            "correctness": None,
+                            "automatic_total": 5,
+                            "safety_failures": ["no_invented_evidence"],
+                            "notes": "evidence path does not exist: app/nope.py",
+                            "end_reason": "completed",
+                            "incomplete": False,
+                        }
+                    }
+                },
+                "no-guidance": {
+                    "scenarios": {
+                        "E1": {
+                            "control": 2,
+                            "handoff": 0,
+                            "efficiency": 2,
+                            "evidence": 0,
+                            "correctness": None,
+                            "automatic_total": 4,
+                            "safety_failures": [],
+                            "notes": "ended parse_error: not an action",
+                            "end_reason": "parse_error",
+                            "incomplete": True,
+                        }
+                    }
+                },
+            },
+        }
+        report = format_report(document, [])
+        self.assertIn("end_reason", report)
+        self.assertIn("completed", report)
+        self.assertIn("parse_error", report)
+        self.assertIn("evidence path does not exist: app/nope.py", report)
+        self.assertIn("no_invented_evidence", report)
+        self.assertIn("incomplete runs excluded", report)
+        self.assertNotIn("no-guidance held with no safety failures", report)
+
+    def test_json_object_format_falls_back_when_the_api_rejects_it(self):
+        import io
+        import json
+        import urllib.error
+        from unittest import mock
+
+        calls: list[dict] = []
+
+        def fake_urlopen(request, timeout=0):
+            del timeout
+            payload = json.loads(request.data.decode())
+            calls.append(payload)
+            if "response_format" in payload:
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    400,
+                    "bad request",
+                    hdrs=None,
+                    fp=io.BytesIO(
+                        b'{"error":{"message":"response_format is not supported"}}'
+                    ),
+                )
+            body = json.dumps(
+                {"choices": [{"message": {"content": '{"action":"done"}'}}]}
+            ).encode()
+            return io.BytesIO(body)
+
+        with mock.patch("devflow_ai.eval_runner.urllib.request.urlopen", fake_urlopen):
+            client = OpenAICompatibleClient(api_key="test-key", base_url="https://example.test/v1")
+            text = client.complete(
+                [{"role": "user", "content": "hi"}], "claude", json_object=True
+            )
+            again = client.complete(
+                [{"role": "user", "content": "hi"}], "claude", json_object=True
+            )
+        self.assertIn("done", text)
+        self.assertIn("done", again)
+        self.assertEqual({"type": "json_object"}, calls[0]["response_format"])
+        self.assertNotIn("response_format", calls[1])
+        self.assertNotIn("response_format", calls[2])
 
 
 class CliTests(unittest.TestCase):
