@@ -253,6 +253,7 @@ def eval_command(
         parse_variants,
         plan_dry_run,
         prunable_skills,
+        row_is_incomplete,
         run_eval,
         set_correctness as apply_score,
         update_skills_record,
@@ -344,7 +345,11 @@ def eval_command(
             judged = True
             for bucket in (document.get("variants") or {}).values():
                 for row in (bucket.get("scenarios") or {}).values():
-                    if row.get("error") or row.get("automatic_total") is None:
+                    if row_is_incomplete(row):
+                        judged = False
+                        notes.append(f"{row.get('id')}: incomplete run, not judged")
+                        continue
+                    if row.get("automatic_total") is None:
                         judged = False
                         continue
                     scored = judge_scenario(client, judge_model, row)
