@@ -27,6 +27,14 @@ on:
         required: false
         default: ""
         type: string
+      fail-on-incomplete:
+        description: Exit 1 when a scenario is incomplete (unscripted question or parse error). API and auth errors always fail the job.
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
   schedule:
     # Monthly, on whatever SKILL_EVAL_MODEL names. Dispatch can override it.
     - cron: "0 3 1 * *"
@@ -76,7 +84,11 @@ jobs:
           if [ -n "${{ inputs.temperature }}" ]; then
             TEMP_FLAG="--temperature ${{ inputs.temperature }}"
           fi
-          devflow-ai eval --all --model "$MODEL" --variants "$VARIANTS" $JUDGE_FLAG $TEMP_FLAG
+          FAIL_FLAG=""
+          if [ "${{ inputs.fail-on-incomplete }}" = "true" ]; then
+            FAIL_FLAG="--fail-on-incomplete"
+          fi
+          devflow-ai eval --all --model "$MODEL" --variants "$VARIANTS" $JUDGE_FLAG $TEMP_FLAG $FAIL_FLAG
       - uses: actions/upload-artifact@v4
         if: always()
         with:
