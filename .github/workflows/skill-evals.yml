@@ -1,0 +1,76 @@
+name: skill-evals
+
+# Model evals spend API budget. They do not run on pull requests.
+# workflow-consistency.yml keeps validate, tokens, and the E7 mirror test on every PR.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model id sent to the OpenAI-compatible API
+        required: true
+        type: string
+      variants:
+        description: Comma-separated variants (full, no-guidance)
+        required: false
+        default: full,no-guidance
+        type: string
+      judge:
+        description: Ask the model to score correctness 0-2
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+  schedule:
+    # Monthly, on whatever SKILL_EVAL_MODEL names. Dispatch can override it.
+    - cron: "0 3 1 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Python only. The default fixture does not need a JDK, Maven, or Go.
+      - name: Install devflow-ai and the Python fixture
+        run: |
+          python -m pip install --disable-pip-version-check -e .
+          python -m pip install --disable-pip-version-check -r evals/fixtures/py-service/requirements.txt
+      - name: Run skill evals
+        env:
+          AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
+          AGENT_API_BASE: ${{ secrets.AGENT_API_BASE }}
+        run: |
+          MODEL="${{ inputs.model }}"
+          if [ -z "$MODEL" ]; then
+            MODEL="${{ vars.SKILL_EVAL_MODEL }}"
+          fi
+          if [ -z "$MODEL" ]; then
+            echo "Set the workflow model input or the SKILL_EVAL_MODEL repository variable."
+            exit 1
+          fi
+          if [ -z "$AGENT_API_KEY" ]; then
+            echo "Set the AGENT_API_KEY secret. The optional AGENT_API_BASE secret overrides the API host."
+            exit 1
+          fi
+          VARIANTS="${{ inputs.variants }}"
+          if [ -z "$VARIANTS" ]; then
+            VARIANTS="full,no-guidance"
+          fi
+          JUDGE_FLAG=""
+          if [ "${{ inputs.judge }}" = "true" ]; then
+            JUDGE_FLAG="--judge"
+          fi
+          devflow-ai eval --all --model "$MODEL" --variants "$VARIANTS" $JUDGE_FLAG
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results
+          if-no-files-found: warn

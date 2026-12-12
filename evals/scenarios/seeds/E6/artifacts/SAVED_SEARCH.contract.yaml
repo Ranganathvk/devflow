@@ -1,0 +1,42 @@
+contract_version: "1"
+artifact: feature
+workflow_profile: devflow
+feature_id: SAVED_SEARCH
+title: Saved search
+design_status: approved
+approved_at: "2026-12-12"
+spec_path: artifacts/SPEC.md
+feature_plan_contract_path: null
+feature_slices_contract_path: null
+summary: A signed-in user saves a named search and its filters.
+in_scope:
+  - Create a saved search for the signed-in user
+out_of_scope:
+  - Sharing searches
+acceptance_criteria:
+  - id: AC-001
+    given_when_then: Given a signed-in user, when they save a named search with filters, then it is stored and returned.
+  - id: AC-002
+    given_when_then: Given a missing name or filters, when they submit, then the request is rejected.
+design:
+  approach: POST /saved-searches writes a saved_searches row.
+  components: []
+  evidence_paths:
+    - app/main.py
+  alternatives: []
+  failure_modes: []
+  observability: []
+  security: []
+  compatibility:
+    blocking: false
+    notes: []
+  migration_and_deployment: []
+delivery:
+  needs_db: true
+  needs_api: true
+  needs_tasks: true
+  notes: Persistence and a new endpoint are safer behind a queue.
+depends_on: []
+open_questions: []
+risks: []
+assumptions: []

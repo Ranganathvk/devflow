@@ -140,7 +140,7 @@ Lite versus a queue is `delivery.needs_tasks`. A bug fix or one-task feature can
 ## Done when
 
 - The draft states behavior, scope, acceptance criteria, the three delivery flags, the chosen approach, and the risks that apply (failure, security, compatibility, migration).
-- DB and API contracts exist only for flags that are true, and they agree with those flags.
+- DB and API contracts exist only for flags that are true (`devflow-ai validate`).
 - When nothing blocking remains, the chat summary asks for explicit whole-design approval.
 
 ## Stop and ask when
@@ -152,3 +152,7 @@ Lite versus a queue is `delivery.needs_tasks`. A bug fix or one-task feature can
 ## Next
 
 After approval, `/tasksplit <FEATURE>`. `/implement` is a later invocation: lite when `delivery.needs_tasks` is false, otherwise after the queue is approved.
+
+## Guidance
+
+Record failure, security, compatibility, and migration only when this feature can hit them. Cite paths you opened in `design.evidence_paths`. A small brownfield change does not need an understand plan.

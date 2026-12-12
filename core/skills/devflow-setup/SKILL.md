@@ -60,3 +60,7 @@ Do not create reference contracts. Workflow skills create contracts only when th
     ├── SPEC.md
     └── PROJECT_STATE.md
 ```
+
+## Guidance
+
+When the repo already contains application code, suggest `/change` for a bug fix or one-task feature and `/understand` when the work will be sliced or needs more than about 12 files. Put commands the project can already run in `checks`.

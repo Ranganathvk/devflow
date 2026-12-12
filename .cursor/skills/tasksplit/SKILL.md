@@ -93,7 +93,7 @@ Task `status` is `pending`, `in_progress`, or `done`. `tasks_status` is `draft` 
 
 ## Done when
 
-- Each `TC-*` traces to an acceptance criterion or an explicit assumption.
+- Case ids, `traces_to`, task ids, and acyclic `depends_on` pass `devflow-ai validate`.
 - When `delivery.needs_tasks` is false, prefer lite `/implement <FEATURE>`. Write a single `FEATURE:C1` only when traceability needs it. Otherwise skip the queue file.
 - When a queue is written, show the case matrix and the task table. Stop for explicit human approval.
 - Do not set `tasks_status: approved` without that approval. `tasks_status: approved` is required before queued `/implement`.

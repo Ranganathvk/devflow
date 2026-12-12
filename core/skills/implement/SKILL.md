@@ -95,3 +95,7 @@ Do not write `{context_dir}/<FEATURE>_C<n>_LEARN.contract.yaml`.
 - Exactly one bounded unit ran.
 - In task/queue mode the task is `done` after green checks, or after an explicit waiver when no checks are configured.
 - Chat continues with `/implement` when pending tasks remain.
+
+## Guidance
+
+Run `checks` from `devflow.context.yaml` before marking the task done. An empty `checks` list needs a human waiver in this conversation. Append a lesson only when the task, the diff, or a review artifact supports it.

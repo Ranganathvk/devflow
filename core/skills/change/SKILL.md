@@ -96,3 +96,7 @@ assumptions: []
 ## Next
 
 `/review` is optional. On escalation, `/design <FEATURE>`.
+
+## Guidance
+
+The first reply is only the plan: scope, acceptance criteria, the file list, and the checks. Write the lite contract after the human approves that plan. If the change needs a migration, a public API change, or a second task, stop and point at `/design`.

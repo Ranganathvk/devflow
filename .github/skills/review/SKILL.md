@@ -83,3 +83,7 @@ human_signoff_notes: ""
 - [ ] Scope, tests, error paths, security-sensitive changes, and migration safety were considered.
 - [ ] No files were created unless persistence was requested.
 - [ ] Chat states blocking/non-blocking findings and next action.
+
+## Guidance
+
+Flag a change that copies inline persistence and validation from a neighboring handler when a seam already exists. Stay inside the task scope. Do not propose a redesign of modules the diff does not touch.

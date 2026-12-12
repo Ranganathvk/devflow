@@ -1,0 +1,17 @@
+contract_version: "1"
+artifact: feature_api
+workflow_profile: devflow
+feature_id: SAVED_SEARCH
+feature_contract_path: artifacts/SAVED_SEARCH.contract.yaml
+summary: POST /saved-searches creates one saved search.
+style:
+  protocol: rest
+operations:
+  - POST /saved-searches
+auth_and_authorization:
+  - Only the signed-in user creates a search.
+validation_and_errors:
+  - Reject a missing name or filters.
+compatibility: []
+observability: []
+open_questions: []

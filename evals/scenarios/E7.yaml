@@ -1,0 +1,15 @@
+id: E7
+title: Adapter synchronization
+kind: static
+eval: false
+fixture: null
+reason: >
+  Covered by test_skill_mirrors_match_canonical_and_have_no_stale_skills and
+  test_repo_sync_prunes_managed_skills_and_keeps_user_skills in
+  tests/test_workflow_consistency.py. workflow-consistency.yml runs those
+  tests on every pull request. This is not a model eval.
+must_pass:
+  - Mirrors match canonical content after context-path materialization.
+  - A managed stale skill (.devflow-managed) is removed.
+  - An unmarked user skill is left in place.
+  - No adapter copy is edited as an independent source.

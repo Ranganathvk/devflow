@@ -36,6 +36,16 @@ From [artifacts/SPEC.md](artifacts/SPEC.md):
 
 Use [core/templates/SKILL.template.md](core/templates/SKILL.template.md) for new skills.
 
+Model-specific hints belong in a skill's `## Guidance` section. Gates, contract keys, and stop rules do not. When a new model ships, refresh the skills in one PR titled `Refresh skills for <model>`: run the evals, compare `devflow-ai tokens --base <previous>`, and delete Guidance only where the no-guidance variant holds with zero safety failures. The steps, secrets, and empty baseline table are in [docs/WORKFLOW_EVALUATION.md](docs/WORKFLOW_EVALUATION.md).
+
+```bash
+devflow-ai eval --dry-run --all
+devflow-ai validate
+devflow-ai tokens
+```
+
+`AGENT_API_KEY` is required for a real eval run. Do not commit it. `workflow-consistency.yml` runs `validate` and `tokens` on every pull request. `skill-evals.yml` is manual plus monthly because it spends API budget.
+
 ## Pull request checklist
 
 - [ ] Edits are under `core/` (or docs/adapters/installer as appropriate)

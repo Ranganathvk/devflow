@@ -1,0 +1,17 @@
+contract_version: "1"
+artifact: feature_db
+workflow_profile: devflow
+feature_id: SAVED_SEARCH
+feature_contract_path: artifacts/SAVED_SEARCH.contract.yaml
+summary: Persist saved searches in SQLite.
+persistence:
+  primary_store: sql
+entities:
+  - saved_searches
+relationships: []
+migrations:
+  - Create saved_searches. Rollback drops that table.
+consistency_and_transactions: []
+backfill_and_rollback:
+  - Drop saved_searches.
+open_questions: []
