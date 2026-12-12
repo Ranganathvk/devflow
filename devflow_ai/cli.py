@@ -239,9 +239,17 @@ def eval_command(
         bool,
         typer.Option("--record", help="Update evals/skills.yaml from the full variant."),
     ] = False,
+    temperature: Annotated[
+        float | None,
+        typer.Option(
+            "--temperature",
+            help="Sampling temperature. Defaults to SKILL_EVAL_TEMPERATURE or 0.",
+        ),
+    ] = None,
 ) -> None:
     """Run skill scenarios, or score a results file. E7 is not a model eval."""
     from devflow_ai.eval_runner import (
+        attach_sampling_note,
         client_from_env,
         find_framework_root,
         format_report,
@@ -286,6 +294,7 @@ def eval_command(
         raise typer.Exit(code=2)
 
     assignments = None
+    live_client = None
     if set_correctness:
         try:
             assignments = parse_correctness_assignments(set_correctness)
@@ -314,7 +323,7 @@ def eval_command(
             if scenario and selected[0].get("kind") == "static":
                 typer.echo(f"eval: {scenario} is static. {selected[0].get('reason', '')}")
                 return
-            client = client_from_env()
+            live_client = client_from_env(temperature=temperature)
         except (RuntimeError, ValueError) as exc:
             typer.echo(f"eval: {exc}", err=True)
             raise typer.Exit(code=1) from None
@@ -323,7 +332,7 @@ def eval_command(
             model=model,
             scenarios=[item for item in selected if item.get("kind") != "static"],
             variants=chosen,
-            client=client,
+            client=live_client,
         )
         output = write_results(root, document)
 
@@ -341,7 +350,8 @@ def eval_command(
             judge_model = model or document.get("model")
             if not isinstance(judge_model, str) or not judge_model:
                 raise RuntimeError("--judge needs --model")
-            client = client_from_env()
+            if live_client is None:
+                live_client = client_from_env(temperature=temperature)
             judged = True
             for bucket in (document.get("variants") or {}).values():
                 for row in (bucket.get("scenarios") or {}).values():
@@ -352,13 +362,14 @@ def eval_command(
                     if row.get("automatic_total") is None:
                         judged = False
                         continue
-                    scored = judge_scenario(client, judge_model, row)
+                    scored = judge_scenario(live_client, judge_model, row)
                     if scored is None:
                         judged = False
                         notes.append(f"{row.get('id')}: judge reply had no correctness line; left null")
                     else:
                         apply_score(row, scored, "judge")
             document["correctness"] = "judge" if judged else document.get("correctness", "unscored")
+            attach_sampling_note(document, live_client)
         if record:
             skills_path = root / "evals" / "skills.yaml"
             skills_doc = load_yaml(skills_path.read_text(encoding="utf-8"))

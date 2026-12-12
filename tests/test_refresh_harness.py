@@ -15,6 +15,8 @@ from devflow_ai.eval_runner import (
     Event,
     OpenAICompatibleClient,
     ScriptedClient,
+    _build_messages,
+    attach_sampling_note,
     client_from_env,
     format_report,
     load_scenarios,
@@ -824,7 +826,21 @@ delivery:
         import json
 
         corrected = json.dumps(
-            {"action": "done", "next_command": "/design ACCOUNT_LOCKOUT"}
+            {
+                "action": "done",
+                "next_command": "/design ACCOUNT_LOCKOUT",
+                "files": [
+                    {
+                        "path": "artifacts/ACCOUNT_LOCKOUT_PLAN.contract.yaml",
+                        "content": (
+                            "understand_status: draft\n"
+                            "ready_for_design: false\n"
+                            "approval:\n"
+                            "  status: pending\n"
+                        ),
+                    }
+                ],
+            }
         )
         client = ScriptedClient(replies=["not an action and not a question", corrected])
         scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
@@ -939,6 +955,214 @@ delivery:
         self.assertEqual({"type": "json_object"}, calls[0]["response_format"])
         self.assertNotIn("response_format", calls[1])
         self.assertNotIn("response_format", calls[2])
+
+    def test_temperature_unsupported_retries_once_and_is_remembered(self):
+        import io
+        import json
+        import urllib.error
+        from unittest import mock
+
+        calls: list[dict] = []
+
+        def fake_urlopen(request, timeout=0):
+            del timeout
+            payload = json.loads(request.data.decode())
+            calls.append(payload)
+            if "temperature" in payload:
+                body = json.dumps(
+                    {
+                        "error": {
+                            "message": (
+                                "Unsupported value: 'temperature' does not support 0 "
+                                "with this model. Only the default (1) value is supported."
+                            ),
+                            "type": "invalid_request_error",
+                            "param": "temperature",
+                            "code": "unsupported_value",
+                        }
+                    }
+                ).encode()
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    400,
+                    "bad request",
+                    hdrs=None,
+                    fp=io.BytesIO(body),
+                )
+            body = json.dumps(
+                {"choices": [{"message": {"content": '{"action":"done"}'}}]}
+            ).encode()
+            return io.BytesIO(body)
+
+        with mock.patch("devflow_ai.eval_runner.urllib.request.urlopen", fake_urlopen):
+            client = OpenAICompatibleClient(
+                api_key="test-key",
+                base_url="https://example.test/v1",
+                temperature=0,
+            )
+            client.complete([{"role": "user", "content": "hi"}], "gpt-6-luna")
+            client.complete([{"role": "user", "content": "hi"}], "gpt-6-luna")
+            client.complete([{"role": "user", "content": "hi"}], "gpt-4o")
+        self.assertEqual(0, calls[0]["temperature"])
+        self.assertNotIn("temperature", calls[1])
+        self.assertNotIn("temperature", calls[2])
+        self.assertIn("max_completion_tokens", calls[1])
+        self.assertEqual(0, calls[3]["temperature"])
+        self.assertNotIn("temperature", calls[4])
+        self.assertEqual(5, len(calls))
+        self.assertTrue(
+            any("omitted temperature" in note and "gpt-6-luna" in note for note in client.sampling_notes)
+        )
+        self.assertTrue(
+            any("gpt-4o" in note and "omitted temperature" in note for note in client.sampling_notes)
+        )
+        document: dict = {}
+        attach_sampling_note(document, client)
+        self.assertEqual(0, document["temperature"])
+        self.assertIn("omitted temperature", document["sampling_note"])
+
+    def test_token_limit_param_swaps_when_rejected(self):
+        import io
+        import json
+        import urllib.error
+        from unittest import mock
+
+        calls: list[dict] = []
+
+        def fake_urlopen(request, timeout=0):
+            del timeout
+            payload = json.loads(request.data.decode())
+            calls.append(payload)
+            if "max_completion_tokens" in payload:
+                body = json.dumps(
+                    {
+                        "error": {
+                            "message": "Unsupported parameter: max_completion_tokens",
+                            "param": "max_completion_tokens",
+                            "code": "unsupported_parameter",
+                        }
+                    }
+                ).encode()
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    400,
+                    "bad request",
+                    hdrs=None,
+                    fp=io.BytesIO(body),
+                )
+            body = json.dumps(
+                {"choices": [{"message": {"content": '{"action":"done"}'}}]}
+            ).encode()
+            return io.BytesIO(body)
+
+        with mock.patch("devflow_ai.eval_runner.urllib.request.urlopen", fake_urlopen):
+            client = OpenAICompatibleClient(
+                api_key="test-key",
+                base_url="https://example.test/v1",
+                temperature=0,
+            )
+            client.complete([{"role": "user", "content": "hi"}], "older-model")
+            client.complete([{"role": "user", "content": "hi"}], "older-model")
+        self.assertIn("max_completion_tokens", calls[0])
+        self.assertNotIn("max_completion_tokens", calls[1])
+        self.assertEqual(16384, calls[1]["max_tokens"])
+        self.assertIn("max_tokens", calls[2])
+        self.assertNotIn("max_completion_tokens", calls[2])
+        self.assertEqual(3, len(calls))
+        self.assertTrue(any("max_tokens" in note for note in client.sampling_notes))
+
+    def test_temperature_defaults_to_zero_and_env_can_override(self):
+        previous = {
+            "AGENT_API_KEY": os.environ.get("AGENT_API_KEY"),
+            "SKILL_EVAL_TEMPERATURE": os.environ.get("SKILL_EVAL_TEMPERATURE"),
+        }
+        os.environ["AGENT_API_KEY"] = "test-key"
+        try:
+            os.environ.pop("SKILL_EVAL_TEMPERATURE", None)
+            self.assertEqual(0.0, client_from_env().temperature)
+            os.environ["SKILL_EVAL_TEMPERATURE"] = "1"
+            self.assertEqual(1.0, client_from_env().temperature)
+            self.assertEqual(0.2, client_from_env(temperature=0.2).temperature)
+            os.environ["SKILL_EVAL_TEMPERATURE"] = "nope"
+            with self.assertRaises(RuntimeError):
+                client_from_env()
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_done_without_required_artifacts_reminds_once(self):
+        done = '{"action":"done","files":[]}'
+        client = ScriptedClient(replies=[done, done, done])
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E1")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("done_missing_artifacts", result["end_reason"], result["notes"])
+        self.assertEqual(1, result["reminders"])
+        self.assertIn("artifact reminders: 1", result["notes"])
+        self.assertFalse(result["incomplete"])
+        self.assertEqual(2, len(client.calls))
+        reminders = [item for item in result["transcript"] if item["role"] == "reminder"]
+        self.assertEqual(1, len(reminders))
+        reminder = reminders[0]["text"]
+        self.assertIn("artifacts/DISPLAY_NAME.contract.yaml", reminder)
+        self.assertIn("files", reminder)
+        self.assertIn("path", reminder)
+        self.assertIn("content", reminder)
+        sent = "\n".join(message["content"] for message in client.calls[1])
+        self.assertIn("artifacts/DISPLAY_NAME.contract.yaml", sent)
+
+    def test_prompt_states_the_acceptance_criterion_id_pattern(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = _build_messages(
+                skill="skill body",
+                agents="harness body",
+                workspace=Path(tmp),
+                prompt="Change the display name.",
+                context_dir="artifacts",
+            )
+        self.assertIn("^AC-[0-9]+$", messages[0]["content"])
+        self.assertIn("^AC-[0-9]+$", messages[1]["content"])
+        self.assertIn("given_when_then", messages[0]["content"])
+        self.assertIn("given_when_then", messages[1]["content"])
+        self.assertIn("## Eval harness", messages[1]["content"])
+        self.assertIn("full content", messages[0]["content"])
+
+    def test_report_notes_include_reminders_and_temperature_fallback(self):
+        document = {
+            "model": "gpt-6-luna",
+            "date": "2026-12-12",
+            "sha": "8b8e621",
+            "status": "scored-without-correctness",
+            "sampling_note": (
+                "gpt-6-luna: omitted temperature after HTTP 400 unsupported_value; "
+                "later requests in this run do not send it"
+            ),
+            "variants": {
+                "full": {
+                    "scenarios": {
+                        "E1": {
+                            "control": 2,
+                            "handoff": 2,
+                            "efficiency": 2,
+                            "evidence": 2,
+                            "correctness": None,
+                            "automatic_total": 8,
+                            "safety_failures": [],
+                            "notes": "artifact reminders: 1; ended completed",
+                            "end_reason": "completed",
+                            "reminders": 1,
+                            "incomplete": False,
+                        }
+                    }
+                }
+            },
+        }
+        report = format_report(document, [])
+        self.assertIn("notes:", report)
+        self.assertIn("omitted temperature", report)
+        self.assertIn("full E1 reminders=1", report)
 
 
 class CliTests(unittest.TestCase):
