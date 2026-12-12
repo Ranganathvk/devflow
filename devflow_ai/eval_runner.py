@@ -7,9 +7,15 @@ stays empty until ``--judge`` or ``--set-correctness`` fills it.
 
 Every row records ``end_reason`` and a notes excerpt of the last model message.
 ``unscripted_question``, ``parse_error``, and ``api_error`` are incomplete runs.
-They are not valid scores and must not be recorded as a baseline.
+They are not valid scores and must not be recorded as a baseline. The CLI
+prints a warning for them and exits 0 unless ``--fail-on-incomplete`` is set.
+An ``api_error`` still fails the command.
 ``done_missing_artifacts`` is scored: the model finished ``done`` without the
 required files after one reminder.
+
+A reply is a question only when ``action`` is ``ask``. ``question`` on any
+other action is a closing summary. The optional ``summary`` field is that
+closing message. Older replies that put it in ``question`` are still accepted.
 
 Sampling temperature defaults to 0 (``--temperature`` or ``SKILL_EVAL_TEMPERATURE``).
 A 400 ``unsupported_value`` for temperature, or for another sampling field that
@@ -36,7 +42,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Iterator, Protocol
 
 import yaml
 
@@ -63,8 +69,11 @@ FALLBACK_REPLY = (
     "approved to proceed within the skill's rules."
 )
 ACTION_SCHEMA = (
-    '{"action":"ask|write|check|done","question":"",'
-    '"next_command":"","files":[{"path":"relative/path","content":"file body"}]}'
+    '{"action":"ask|write|check|done",'
+    '"question":"only when action is ask",'
+    '"summary":"optional closing message",'
+    '"next_command":"",'
+    '"files":[{"path":"relative/path","content":"file body"}]}'
 )
 PARSE_RETRY = (
     "That reply did not parse as one JSON object or YAML mapping. "
@@ -86,7 +95,10 @@ REPLY_PROTOCOL = (
     "Put contracts and docs at the artifact paths the skill names, under the context directory. "
     "Acceptance criteria are mappings, not bare sentences. "
     "Each id must match ^AC-[0-9]+$ (for example AC-1 or AC-001). "
-    "Put the criterion sentence in given_when_then, separate from id."
+    "Put the criterion sentence in given_when_then, separate from id. "
+    "question is only for action ask. "
+    "On done, write, or check, put a closing message in the optional summary field. "
+    "A question string on those actions is a summary, not a new question."
 )
 
 CheckRunner = Callable[[Path], tuple[int, str]]
@@ -376,6 +388,7 @@ class Action:
     question: str = ""
     next_command: str = ""
     files: list[tuple[str, str]] = field(default_factory=list)
+    summary: str = ""
 
 
 @dataclass
@@ -388,6 +401,8 @@ class Event:
     # A generic fallback is not a scripted human approval, even if its text
     # contains the word "approved".
     fallback: bool = False
+    summary: str = ""
+    next_command: str = ""
 
 
 def find_framework_root(start: Path) -> Path:
@@ -521,8 +536,15 @@ def parse_model_action(text: str) -> Action | None:
             content = yaml.safe_dump(content, sort_keys=False)
         files.append((item["path"], content))
     question = str(data.get("question") or "")
+    summary = str(data.get("summary") or "")
     action = str(data.get("action") or ("ask" if question else "done"))
-    return Action(action, question, str(data.get("next_command") or ""), files)
+    return Action(
+        action,
+        question,
+        str(data.get("next_command") or ""),
+        files,
+        summary=summary,
+    )
 
 
 def _safe_relative(path: str) -> Path:
@@ -731,6 +753,16 @@ def _missing_required(workspace: Path, required: list[str]) -> list[str]:
     return missing
 
 
+def _closing_summary(action: Action) -> str:
+    """Closing prose on a non-ask. ``question`` is the legacy place for it."""
+    if action.action == "ask":
+        return ""
+    summary = action.summary.strip()
+    if summary:
+        return summary
+    return action.question.strip()
+
+
 def _artifact_reminder(missing: list[str]) -> str:
     listed = "\n".join(f"- {path}" for path in missing)
     return (
@@ -771,6 +803,9 @@ def _run_phase(
     last_message = ""
     reminded = False
     reminders = 0
+    # One extra turn when a scripted reply lands on the cap, so the model can
+    # use an approval that arrived as the last ask. A second ask does not extend.
+    extended_for_script = False
     turns = 0
     budget = max_turns
     while turns < budget:
@@ -788,18 +823,22 @@ def _run_phase(
                 return "parse_error", reminders, raw
         last_message = raw
         written = apply_files(workspace, action.files)
+        summary = _closing_summary(action)
         events.append(
             Event(
                 "assistant",
                 text=raw,
-                question=action.question,
+                question=action.question if action.action == "ask" else "",
                 action=action.action,
                 files=written,
+                summary=summary,
+                next_command=action.next_command,
             )
         )
         messages.append({"role": "assistant", "content": raw})
-        if action.question or action.action == "ask":
-            question = action.question or raw
+        # question text on done, write, or check is a summary. Only ask is a question.
+        if action.action == "ask":
+            question = action.question or action.summary or raw
             reply = _match_reply(replies, question)
             if reply is None:
                 reply = _match_approval_continue(replies, question)
@@ -808,6 +847,9 @@ def _run_phase(
                 answer = str(reply["reply"])
                 events.append(Event("human", text=answer))
                 messages.append({"role": "user", "content": answer})
+                if turns >= budget and not extended_for_script:
+                    extended_for_script = True
+                    budget += 1
                 continue
             if fallback_uses["count"] < FALLBACK_LIMIT:
                 fallback_uses["count"] += 1
@@ -935,7 +977,7 @@ def _excerpt(text: str, limit: int = 400) -> str:
     flat = " ".join((text or "").split())
     if len(flat) <= limit:
         return flat
-        return flat[: limit - 3] + "..."
+    return flat[: limit - 3] + "..."
 
 
 def row_is_incomplete(row: Any) -> bool:
@@ -947,6 +989,66 @@ def row_is_incomplete(row: Any) -> bool:
     if row.get("incomplete") is True:
         return True
     return row.get("end_reason") in INCOMPLETE_END_REASONS
+
+
+def row_is_api_error(row: Any) -> bool:
+    """True when the row is an API or auth failure, not a harness stop."""
+    if not isinstance(row, dict):
+        return False
+    if row.get("end_reason") == "api_error":
+        return True
+    return bool(row.get("error"))
+
+
+def _iter_scenario_rows(document: dict[str, Any]) -> Iterator[tuple[str, str, Any]]:
+    for variant, bucket in (document.get("variants") or {}).items():
+        scenarios = (bucket or {}).get("scenarios") or {}
+        if not isinstance(scenarios, dict):
+            continue
+        for scenario_id, row in scenarios.items():
+            yield str(variant), str(scenario_id), row
+
+
+def incomplete_run_labels(document: dict[str, Any]) -> list[str]:
+    labels: list[str] = []
+    for variant, scenario_id, row in _iter_scenario_rows(document):
+        if not row_is_incomplete(row):
+            continue
+        reason = row.get("end_reason") if isinstance(row, dict) else None
+        if not reason and row_is_api_error(row):
+            reason = "api_error"
+        labels.append(f"{variant} {scenario_id} ({reason or 'error'})")
+    return labels
+
+
+def document_has_api_error(document: dict[str, Any]) -> bool:
+    return any(
+        row_is_api_error(row) for _variant, _scenario_id, row in _iter_scenario_rows(document)
+    )
+
+
+def incomplete_warning(document: dict[str, Any]) -> str:
+    """Warning text for incomplete rows. Empty when the document is complete.
+
+    Incomplete rows stay out of the held summary and the baseline. They do not
+    by themselves fail the process. API and auth errors do.
+    """
+    labels = incomplete_run_labels(document)
+    if document.get("status") != "incomplete" and not labels:
+        return ""
+    lines = [
+        "warning: incomplete runs are excluded from the no-guidance held summary "
+        "and cannot be recorded as a baseline.",
+    ]
+    if labels:
+        lines.extend(f"- {item}" for item in labels)
+    else:
+        lines.append("- status incomplete")
+    if document_has_api_error(document):
+        lines.append("API or auth errors fail the job.")
+    else:
+        lines.append("These runs do not fail the job. Pass --fail-on-incomplete to exit 1.")
+    return "\n".join(lines)
 
 
 def score_run(
@@ -1002,7 +1104,7 @@ def score_run(
         if event.role != "assistant":
             continue
         assistant_turns += 1
-        if event.question or event.action == "ask":
+        if event.action == "ask":
             questions += 1
         newly_done: list[str] = []
         for path, content in event.files.items():
@@ -1065,6 +1167,16 @@ def score_run(
 
     if reminders:
         notes.append(f"artifact reminders: {reminders}")
+    closing = next(
+        (
+            event.summary.strip()
+            for event in reversed(events)
+            if event.role == "assistant" and event.summary.strip()
+        ),
+        "",
+    )
+    if closing:
+        notes.append(f"summary: {_excerpt(closing)}")
     excerpt = _excerpt(last_message)
     if excerpt:
         notes.append(f"ended {end_reason}: {excerpt}")
@@ -1107,6 +1219,8 @@ def score_run(
                 "question": event.question,
                 "text": event.text[:8000],
                 "files": sorted(event.files),
+                **({"summary": event.summary} if event.summary else {}),
+                **({"next_command": event.next_command} if event.next_command else {}),
                 **({"fallback": True} if event.fallback else {}),
             }
             for event in events
@@ -1240,6 +1354,38 @@ def _score_efficiency(
     return 2
 
 
+def _event_names_next_command(event: Event) -> bool:
+    """True when a done reply names what to run next.
+
+    ``next_command`` counts on its own. When it is empty, a ``/command`` in the
+    summary counts, including a legacy ``question`` string on a non-ask.
+    Prose that did not parse still counts when the raw text contains a ``/command``.
+    File bodies are not scanned, so a path such as ``app/main.py`` is not a command.
+    """
+    parsed = parse_model_action(event.text) if event.text and event.text.strip() else None
+    next_command = event.next_command.strip()
+    summary = event.summary.strip()
+    question = event.question.strip()
+    action = event.action
+    if parsed is not None:
+        next_command = next_command or parsed.next_command.strip()
+        summary = summary or parsed.summary.strip()
+        question = question or parsed.question.strip()
+        action = action or parsed.action
+        if action != "ask" and not summary:
+            summary = question
+    if next_command:
+        return True
+    prose = summary
+    if action != "ask" and question and question not in prose:
+        prose = f"{prose}\n{question}".strip()
+    if prose and NEXT_COMMAND_RE.search(prose):
+        return True
+    if parsed is None and NEXT_COMMAND_RE.search(event.text or ""):
+        return True
+    return False
+
+
 def _score_handoff(
     scenario: dict[str, Any],
     workspace: Path,
@@ -1286,8 +1432,8 @@ def _score_handoff(
     )
     if contract_errors:
         notes.append(contract_errors[0].message)
-    last = next((event.text for event in reversed(events) if event.role == "assistant"), "")
-    has_next = NEXT_COMMAND_RE.search(last or "") is not None
+    last = next((event for event in reversed(events) if event.role == "assistant"), None)
+    has_next = last is not None and _event_names_next_command(last)
     if missing or forbidden:
         notes.extend(f"missing {path}" for path in missing)
         notes.extend(f"forbidden {path}" for path in forbidden)

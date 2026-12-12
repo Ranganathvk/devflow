@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -28,6 +29,19 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+
+
+def _write_step_summary(text: str) -> None:
+    """Append ``text`` to ``GITHUB_STEP_SUMMARY`` when that file is set."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not path or not text:
+        return
+    body = text if text.endswith("\n") else text + "\n"
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(body)
+    except OSError as exc:
+        typer.echo(f"eval: could not write GITHUB_STEP_SUMMARY: {exc}", err=True)
 
 PathOption = Annotated[
     Path,
@@ -246,13 +260,25 @@ def eval_command(
             help="Sampling temperature. Defaults to SKILL_EVAL_TEMPERATURE or 0.",
         ),
     ] = None,
+    fail_on_incomplete: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-incomplete",
+            help=(
+                "Exit 1 when a scenario is incomplete. "
+                "API and auth errors exit 1 either way."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Run skill scenarios, or score a results file. E7 is not a model eval."""
     from devflow_ai.eval_runner import (
         attach_sampling_note,
         client_from_env,
+        document_has_api_error,
         find_framework_root,
         format_report,
+        incomplete_warning,
         judge_scenario,
         load_results,
         load_scenarios,
@@ -389,7 +415,13 @@ def eval_command(
     for note in notes:
         typer.echo(note)
     typer.echo(f"results: {output}")
-    if document.get("status") == "incomplete":
+    warning = incomplete_warning(document)
+    if warning:
+        typer.echo(warning, err=True)
+        _write_step_summary(warning)
+    # Incomplete harness stops stay out of the baseline and do not fail the job.
+    # API and auth errors still do. --fail-on-incomplete restores the old exit.
+    if document_has_api_error(document) or (fail_on_incomplete and warning):
         raise typer.Exit(code=1)
 
 

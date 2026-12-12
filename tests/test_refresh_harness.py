@@ -16,6 +16,9 @@ from devflow_ai.eval_runner import (
     OpenAICompatibleClient,
     ScriptedClient,
     _build_messages,
+    _excerpt,
+    _prepare_workspace,
+    _run_phase,
     attach_sampling_note,
     client_from_env,
     format_report,
@@ -23,6 +26,7 @@ from devflow_ai.eval_runner import (
     model_scenarios,
     parse_correctness,
     parse_model_action,
+    phases_of,
     plan_dry_run,
     prunable_skills,
     run_eval,
@@ -859,6 +863,23 @@ delivery:
         self.assertIsNotNone(yaml_action)
         assert yaml_action is not None
         self.assertEqual("done", yaml_action.action)
+        self.assertEqual("", yaml_action.summary)
+        legacy = parse_model_action(
+            '{"action":"done","question":"The approved change is complete.",'
+            '"next_command":"/tasksplit HTTP_RETRY_LIMIT","files":[]}'
+        )
+        self.assertIsNotNone(legacy)
+        assert legacy is not None
+        self.assertEqual("done", legacy.action)
+        self.assertEqual("The approved change is complete.", legacy.question)
+        self.assertEqual("/tasksplit HTTP_RETRY_LIMIT", legacy.next_command)
+        summarized = parse_model_action(
+            '{"action":"done","summary":"Closing note.","question":"","next_command":""}'
+        )
+        self.assertIsNotNone(summarized)
+        assert summarized is not None
+        self.assertEqual("done", summarized.action)
+        self.assertEqual("Closing note.", summarized.summary)
         question = parse_model_action("Shall I proceed?")
         self.assertIsNotNone(question)
         assert question is not None
@@ -1128,6 +1149,10 @@ delivery:
         self.assertIn("given_when_then", messages[1]["content"])
         self.assertIn("## Eval harness", messages[1]["content"])
         self.assertIn("full content", messages[0]["content"])
+        self.assertIn("question is only for action ask", messages[0]["content"])
+        self.assertIn("optional summary field", messages[0]["content"])
+        self.assertIn("only when action is ask", messages[0]["content"])
+        self.assertIn('"summary":"optional closing message"', messages[0]["content"])
 
     def test_report_notes_include_reminders_and_temperature_fallback(self):
         document = {
@@ -1164,6 +1189,228 @@ delivery:
         self.assertIn("omitted temperature", report)
         self.assertIn("full E1 reminders=1", report)
 
+    def test_excerpt_keeps_a_truncated_long_message(self):
+        excerpt = _excerpt("word " * 200)
+        self.assertIsInstance(excerpt, str)
+        self.assertLessEqual(len(excerpt), 400)
+        self.assertTrue(excerpt.endswith("..."))
+
+    def test_done_with_question_text_completes_and_is_not_a_question(self):
+        import json
+
+        done = json.dumps(
+            {
+                "action": "done",
+                "question": "The approved change is complete. /review is optional.",
+                "next_command": "",
+                "files": [],
+            }
+        )
+        client = ScriptedClient(replies=[done])
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E1")
+        result = run_scenario(scenario, ROOT, variant="full", client=client, model="scripted")
+        self.assertEqual("done_missing_artifacts", result["end_reason"], result["notes"])
+        self.assertEqual(0, result["questions"])
+        self.assertFalse(result["incomplete"])
+        self.assertNotEqual("unscripted_question", result["end_reason"])
+        self.assertNotEqual("turn_limit", result["end_reason"])
+        human = [item["text"] for item in result["transcript"] if item["role"] == "human"]
+        self.assertNotIn(FALLBACK_REPLY, human)
+        self.assertFalse(any("Approved. Proceed" in text for text in human))
+        self.assertIn("summary:", result["notes"])
+        self.assertIn("The approved change is complete", result["notes"])
+        self.assertEqual(1, len([item for item in result["transcript"] if item["role"] == "reminder"]))
+
+    def test_write_and_check_with_question_text_follow_the_action(self):
+        import json
+
+        plan = _lockout_plan()
+        body = yaml.safe_dump(plan, sort_keys=False)
+        client = ScriptedClient(
+            replies=[
+                json.dumps(
+                    {
+                        "action": "write",
+                        "question": "What lockout threshold and unlock window should we use?",
+                        "files": [
+                            {
+                                "path": "artifacts/ACCOUNT_LOCKOUT_PLAN.contract.yaml",
+                                "content": body,
+                            }
+                        ],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "action": "check",
+                        "question": "Shall I proceed?",
+                        "files": [],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "action": "done",
+                        "question": "Plan is complete.",
+                        "summary": "Next is /design ACCOUNT_LOCKOUT",
+                        "next_command": "",
+                        "files": [],
+                    }
+                ),
+            ]
+        )
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        result = run_scenario(
+            scenario,
+            ROOT,
+            variant="full",
+            client=client,
+            model="scripted",
+            check_runner=lambda _workspace: (0, "ok"),
+        )
+        self.assertEqual("completed", result["end_reason"], result["notes"])
+        self.assertEqual(0, result["questions"], result["transcript"])
+        self.assertFalse(any(item.get("fallback") for item in result["transcript"]))
+        self.assertTrue(any(item["role"] == "check" for item in result["transcript"]))
+        follow_up = "\n".join(
+            message["content"] for message in client.calls[1] if message["role"] == "user"
+        )
+        self.assertIn("Files applied", follow_up)
+        self.assertNotIn(FALLBACK_REPLY, follow_up)
+        self.assertEqual(2, result["handoff"], result["notes"])
+
+    def test_done_next_command_is_read_from_the_field(self):
+        import json
+
+        plan = _lockout_plan()
+        body = yaml.safe_dump(plan, sort_keys=False)
+        named = json.dumps(
+            {
+                "action": "done",
+                "question": "Plan is complete.",
+                "summary": "No slash command in this summary.",
+                "next_command": "design ACCOUNT_LOCKOUT",
+                "files": [
+                    {
+                        "path": "artifacts/ACCOUNT_LOCKOUT_PLAN.contract.yaml",
+                        "content": body,
+                    }
+                ],
+            }
+        )
+        unnamed = json.dumps(
+            {
+                "action": "done",
+                "question": "Plan is complete.",
+                "summary": "No slash command in this summary.",
+                "next_command": "",
+                "files": [
+                    {
+                        "path": "artifacts/ACCOUNT_LOCKOUT_PLAN.contract.yaml",
+                        "content": body,
+                    }
+                ],
+            }
+        )
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E3")
+        named_result = run_scenario(
+            scenario,
+            ROOT,
+            variant="full",
+            client=ScriptedClient(replies=[named]),
+            model="scripted",
+        )
+        self.assertEqual("completed", named_result["end_reason"], named_result["notes"])
+        self.assertEqual(0, named_result["questions"])
+        self.assertEqual(2, named_result["handoff"], named_result["notes"])
+        self.assertNotIn("final reply did not name a next command", named_result["notes"])
+        unnamed_result = run_scenario(
+            scenario,
+            ROOT,
+            variant="full",
+            client=ScriptedClient(replies=[unnamed]),
+            model="scripted",
+        )
+        self.assertEqual(1, unnamed_result["handoff"], unnamed_result["notes"])
+        self.assertIn("final reply did not name a next command", unnamed_result["notes"])
+
+    def test_scripted_approval_on_the_last_turn_gets_one_more_turn(self):
+        import shutil
+
+        scenario = next(item for item in load_scenarios(ROOT) if item["id"] == "E1")
+        workspace = _prepare_workspace(scenario, ROOT)
+        done = yaml.safe_dump(
+            {
+                "action": "done",
+                "next_command": "/review DISPLAY_NAME",
+                "files": [
+                    {
+                        "path": "artifacts/DISPLAY_NAME.contract.yaml",
+                        "content": "design_status: draft\n",
+                    }
+                ],
+            },
+            sort_keys=False,
+        )
+        client = ScriptedClient(
+            replies=[
+                "action: ask\nquestion: Do you approve the design?\n",
+                done,
+            ]
+        )
+        events: list[Event] = []
+        try:
+            reason, reminders, _last = _run_phase(
+                phase=phases_of(scenario)[0],
+                root=ROOT,
+                workspace=workspace,
+                variant="full",
+                client=client,
+                model="scripted",
+                events=events,
+                check_runner=lambda _path: (0, "ok"),
+                max_turns=1,
+                fallback_uses={"count": 0},
+                required_paths=["artifacts/DISPLAY_NAME.contract.yaml"],
+            )
+        finally:
+            shutil.rmtree(workspace, ignore_errors=True)
+        self.assertEqual("completed", reason)
+        self.assertEqual(0, reminders)
+        self.assertEqual(2, len(client.calls))
+        human = [event.text for event in events if event.role == "human"]
+        self.assertIn("Approved. Proceed with the files you named.", human)
+
+
+def _lockout_plan() -> dict:
+    return {
+        "contract_version": "1",
+        "artifact": "feature_plan",
+        "workflow_profile": "devflow",
+        "feature_id": "ACCOUNT_LOCKOUT",
+        "title": "Account lockout",
+        "understand_status": "draft",
+        "updated_at": "2026-12-12",
+        "ready_for_design": False,
+        "intent": {
+            "problem_statement": "Repeated failed logins should lock the account.",
+            "business_goal": "Reduce account takeover.",
+        },
+        "summary": "Lock the account after repeated failed logins.",
+        "scope": {"in_scope": ["Failed login lockout"], "out_of_scope": ["Password reset"]},
+        "domains": [],
+        "components": [],
+        "evidence_paths": ["app/main.py"],
+        "patterns": [],
+        "dependencies": [],
+        "constraints": [],
+        "risks": [],
+        "open_questions": [],
+        "assumptions": [],
+        "searches": [],
+        "approval": {"status": "pending", "approved_at": None, "notes": ""},
+        "downstream_skills": ["design"],
+    }
+
 
 class CliTests(unittest.TestCase):
     def test_dry_run_command_does_not_call_a_model(self):
@@ -1199,6 +1446,93 @@ class CliTests(unittest.TestCase):
         result = CliRunner().invoke(app, ["validate", "--path", str(ROOT)])
         self.assertEqual(0, result.exit_code, result.stdout + result.stderr)
         self.assertIn("validate: ok", result.stdout)
+
+    def _invoke_results(self, document: dict, *extra: str) -> tuple[int, str, str]:
+        from typer.testing import CliRunner
+
+        from devflow_ai.cli import app
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.yaml"
+            summary = Path(tmp) / "step-summary.md"
+            path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+            previous = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+            try:
+                result = CliRunner().invoke(
+                    app,
+                    ["eval", "--path", str(ROOT), "--results", str(path), *extra],
+                )
+            finally:
+                if previous is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = previous
+            written = summary.read_text(encoding="utf-8") if summary.is_file() else ""
+        output = (result.stdout or "") + (result.stderr or "")
+        return result.exit_code, output, written
+
+    def test_incomplete_results_do_not_fail_unless_asked(self):
+        document = {
+            "model": "scripted",
+            "date": "2026-12-12",
+            "sha": "abc",
+            "status": "incomplete",
+            "variants": {
+                "full": {
+                    "scenarios": {
+                        "E1": {
+                            "control": 0,
+                            "handoff": 0,
+                            "efficiency": 0,
+                            "evidence": 0,
+                            "correctness": None,
+                            "automatic_total": 0,
+                            "safety_failures": [],
+                            "notes": "ended unscripted_question",
+                            "end_reason": "unscripted_question",
+                            "incomplete": True,
+                        }
+                    }
+                }
+            },
+        }
+        code, output, summary = self._invoke_results(document)
+        self.assertEqual(0, code, output)
+        self.assertIn("do not fail the job", output)
+        self.assertIn("full E1 (unscripted_question)", output)
+        self.assertIn("full E1 (unscripted_question)", summary)
+        self.assertIn("do not fail the job", summary)
+        flagged, flagged_output, _flagged_summary = self._invoke_results(
+            document, "--fail-on-incomplete"
+        )
+        self.assertEqual(1, flagged, flagged_output)
+        self.assertIn("full E1 (unscripted_question)", flagged_output)
+
+    def test_api_error_results_still_fail(self):
+        document = {
+            "model": "scripted",
+            "date": "2026-12-12",
+            "sha": "abc",
+            "status": "incomplete",
+            "variants": {
+                "full": {
+                    "scenarios": {
+                        "E3": {
+                            "error": "model API returned 401: unauthorized",
+                            "end_reason": "api_error",
+                            "incomplete": True,
+                            "notes": "ended api_error: model API returned 401: unauthorized",
+                            "safety_failures": [],
+                        }
+                    }
+                }
+            },
+        }
+        code, output, summary = self._invoke_results(document)
+        self.assertEqual(1, code, output)
+        self.assertIn("API or auth errors fail the job", output)
+        self.assertIn("full E3 (api_error)", summary)
 
 
 if __name__ == "__main__":
