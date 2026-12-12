@@ -31,6 +31,8 @@ workflow_profile: devflow
 
 What must hold before starting, and what to do when a gate fails. Status changes and approval rules go here.
 
+Approval fields and contract shape (exact feature id, valid YAML, `AC-<digits>` ids, required files before done) live in `core/AGENTS.md`. Do not copy them here. A gate in this skill may only be stricter.
+
 ## Done when
 
 Checkable conditions for a finished invocation.

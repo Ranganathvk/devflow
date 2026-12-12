@@ -25,9 +25,9 @@ Use `/change` for a bug fix or a feature that fits one task. Use `/design` direc
 
 ## Outputs
 
-Write one file: `artifacts/<FEATURE>_PLAN.contract.yaml`. It is the resume state and the contract `/design` reads (`approval.status`, `ready_for_design`).
+Write one file: `artifacts/<FEATURE>_PLAN.contract.yaml`, using the feature id exactly as given. It is the resume state and the contract `/design` reads (`approval.status`, `ready_for_design`).
 
-Do not create `UNDERSTAND.contract.yaml`. Do not create `<FEATURE>_PLAN.md` unless the human asks or a separate review document materially helps. Derive any Markdown from the contract.
+Do not create `UNDERSTAND.contract.yaml`. Do not create a second plan or any other contract. Do not create `<FEATURE>_PLAN.md` unless the human asks or a separate review document materially helps. Derive any Markdown from the contract.
 
 ### Contract shape
 
@@ -70,11 +70,12 @@ downstream_skills:
 - `/understand` with no intent in the message or SPEC → ask what to investigate.
 - `/understand "add OTP login"` → propose the feature id, then investigate that intent.
 - Brownfield only. Empty-spec greenfield goes to `/grillme` or `/to-spec`.
-- Set `ready_for_design: true` and `understand_status: ready` only after explicit human approval. Silence or the report is not approval.
-- Until then leave `ready_for_design: false`, `understand_status: draft`, and `approval.status` `pending`.
+- Write the plan and stop. Leave `ready_for_design: false`, `understand_status: draft`, and `approval.status` `pending` until an explicit human approval. The checklist is not approval.
 - A requirement change on an approved plan sets `approval.status` back to `pending` and says which facts changed.
 
 ## Done when
+
+The plan file is already written in that draft state. Do not set `approved` or `ready` in that write.
 
 Ask for approval only when all of these hold:
 

@@ -31,7 +31,7 @@ Do not write `{context_dir}/<FEATURE>_DB.contract.yaml` or `{context_dir}/<FEATU
 Do not write `{context_dir}/<FEATURE>_TASKS.contract.yaml` or `{context_dir}/<FEATURE>_TDD.contract.yaml`.
 Do not write `{context_dir}/<FEATURE>_PLAN.contract.yaml`.
 
-The lite contract uses the same keys as `/design`. `delivery.needs_tasks`, `delivery.needs_db`, and `delivery.needs_api` stay false on this lane.
+The lite contract uses the same keys as `/design`. Criterion ids match `^AC-[0-9]+$`; the sentence is `given_when_then`. `delivery.needs_tasks`, `delivery.needs_db`, and `delivery.needs_api` stay false on this lane.
 
 ```yaml
 contract_version: "1"
@@ -48,6 +48,8 @@ summary: "<problem and intended outcome>"
 in_scope: []
 out_of_scope: []
 acceptance_criteria: []
+  # - id: AC-001
+  #   given_when_then: "Given ... When ... Then ..."
 design:
   approach: "<chosen approach>"
   components: []
@@ -74,14 +76,14 @@ assumptions: []
 ## Gates
 
 - No clear intent → ask what to change. Propose a feature id matching `^[A-Z][A-Z0-9_]{1,31}$` when the message does not name one.
-- First response is a chat plan: scope, acceptance criteria, files, and checks. Do not write the contract in that turn.
-- Set `design_status: approved` only after explicit human approval of that proposal. The proposal itself is not approval. Silence is not approval.
+- First response is a chat plan: scope, acceptance criteria, files, and checks. Do not write the contract in that turn, and do not edit source. Wait until the human approves that plan.
+- Set `design_status: approved` only after explicit human approval of that proposal. The proposal itself is not approval. Silence is not approval. "Not yet" keeps `design_status: draft`.
 - Escalate, write nothing, and do not implement when the change needs a database migration, changes a public API, `design.compatibility.blocking` would be true, or the work is more than one task. Setting `delivery.needs_db` or `delivery.needs_api` true is that escalation, not a lite contract.
 - One change per invocation. Apply the same scope lock as `/implement`. Do not start `/implement` or `/design` yourself.
 
 ## Done when
 
-- The approved lite contract matches the chat plan.
+- The approved lite contract is written and matches the chat plan. No source edit happened before that approval.
 - The edit stays inside the approved file list.
 - Configured checks passed, or the human waived checks in this conversation because none are configured.
 - The chat names the paths, the checks, and `/review` as optional.
@@ -99,4 +101,4 @@ assumptions: []
 
 ## Guidance
 
-The first reply is only the plan: scope, acceptance criteria, the file list, and the checks. Write the lite contract after the human approves that plan. If the change needs a migration, a public API change, or a second task, stop and point at `/design`.
+The first reply is the chat plan only. It writes no files and does not edit source.

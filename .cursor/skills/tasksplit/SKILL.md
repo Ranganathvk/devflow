@@ -21,7 +21,7 @@ Outcome: `artifacts/<FEATURE>_TDD.contract.yaml` maps acceptance criteria to `TC
 
 ## Outputs
 
-The case step and the queue are one pass. Do not implement product code or tests in this skill.
+The case step and the queue are one pass. Do not implement product code or tests, and do not edit application source.
 
 | Path | When |
 |------|------|
@@ -90,13 +90,13 @@ Task `status` is `pending`, `in_progress`, or `done`. `tasks_status` is `draft` 
 - A delivery flag is true and the matching DB or API contract is missing → name that gap before continuing. Do not invent the missing contract.
 - No safe chunking basis → record an open question and ask. Do not emit an empty queue.
 - Invalid dependency or overlapping scope → fix that before asking for approval.
+- `tasks_status` stays `draft` and every task stays `pending` until the human approves. No source edits, no `in_progress` or `done`, and no `/implement` while the queue is draft.
 
 ## Done when
 
-- Case ids, `traces_to`, task ids, and acyclic `depends_on` pass `devflow-ai validate`.
-- When `delivery.needs_tasks` is false, prefer lite `/implement <FEATURE>`. Write a single `FEATURE:C1` only when traceability needs it. Otherwise skip the queue file.
-- When a queue is written, show the case matrix and the task table. Stop for explicit human approval.
-- Do not set `tasks_status: approved` without that approval. `tasks_status: approved` is required before queued `/implement`.
+- Case ids, `traces_to`, task ids, and acyclic `depends_on` pass `devflow-ai validate`. Both files, when required, exist before you finish.
+- When `delivery.needs_tasks` is false, the next command is lite `/implement <FEATURE>`. Do not run it. Write a single `FEATURE:C1` only when traceability needs it. Otherwise skip the queue file.
+- Stop for explicit human approval. Show the queue with `tasks_status: draft`. Set `tasks_status: approved` only after that approval, then stop.
 
 ## Stop and ask when
 

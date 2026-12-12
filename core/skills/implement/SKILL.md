@@ -49,13 +49,13 @@ On success in **task/queue** mode, mark the task **`done`** and set **`current_t
 1. **Parse argument:**
    - None → queue-next (discovery above).
    - `^([A-Z][A-Z0-9_]{1,31}):C[1-9][0-9]*$` → **task mode**.
-   - `^[A-Z][A-Z0-9_]{1,31}$` → if approved TASKS contract exists for that feature → **queue-next for FEATURE**; else **lite mode**.
+   - `^[A-Z][A-Z0-9_]{1,31}$` → a TASKS file with `tasks_status: draft` → **stop**. An approved queue → **queue-next for FEATURE**. No queue file → **lite mode**.
    - Otherwise stop with format hint.
-2. **Gates (task/queue):** `tasks_status: approved`; on `{context_dir}/<FEATURE>.contract.yaml`, `design_status: approved` and `design.compatibility.blocking` must not be true.
+2. **Gates (task/queue):** stop when `tasks_status` is not already `approved`. No source edits, no `in_progress` or `done`, and do not set `tasks_status: approved` yourself. On `{context_dir}/<FEATURE>.contract.yaml`, `design_status: approved` and `design.compatibility.blocking` must not be true.
 3. **In-flight:** if `current_task` is `in_progress` → **resume that task**. Do not wait for review.
 4. **Else (queue-next):** pick `pending` with `depends_on` satisfied; use `ordered_sequence` when present.
 5. **Task mode:** load the named row; enforce `depends_on`; scope-lock.
-6. **Lite mode:** use `in_scope` and delivery flags from the feature contract (slice row if present). If `needs_tasks: true` and a queue exists, do **not** lite — use queue-next instead. If `needs_tasks: true` and no queue, stop and suggest `/tasksplit`. Stop if `design.compatibility.blocking` is true.
+6. **Lite mode:** only when no tasks file exists. A draft queue is not lite. Use `in_scope` and delivery flags from the feature contract (slice row if present). If `needs_tasks: true` and an approved queue exists, do **not** lite — use queue-next instead. If `needs_tasks: true` and no queue, stop and suggest `/tasksplit`. Stop if `design.compatibility.blocking` is true.
 7. Bind `current_task` and `in_progress` in task/queue modes.
 8. Implement the smallest change set for that scope.
 9. Run the configured checks. If `checks` is missing or empty, the human must waive checks in this conversation or the work stays unfinished. If a check fails, leave `in_progress` and **stop**.
@@ -87,6 +87,7 @@ Do not write `{context_dir}/<FEATURE>_C<n>_LEARN.contract.yaml`.
 ## Forbidden
 
 - Multiple tasks/features in one run.
+- Source edits, or a task `done`, while `tasks_status` is `draft`.
 - Drive-by refactors outside scoped files.
 - Rewriting earlier dated sections of `{context_dir}/LEARNINGS.md`.
 

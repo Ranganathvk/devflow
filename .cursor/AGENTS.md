@@ -52,9 +52,10 @@ Skills state only what is specific to them. These rules apply to every skill:
 3. **Evidence.** Every repo claim cites an inspected path. An empty search is not proof of absence; record the query and try another entry point.
 4. **Bounded reads.** Inspect at most 12 source, config, or test files per invocation unless you state why you need more. No whole-repo dumps or architecture documents. One invocation may batch related steps. Stop for a human decision, missing evidence, or the skill's done condition — not because one search finished.
 5. **Questions.** Ask only what the repo cannot answer. One question per message, with a recommended answer. Pick-one options go on separate lines (`A` / `B` / `C`).
-6. **Approval.** Set `*_status: approved` or `ready_for_design: true` only after the human explicitly approves in this conversation. Silence or your own summary is not approval. Never approve your own output. A material change after approval resets that status to draft.
-7. **Scope.** Write only the files listed in that skill's Outputs. Markdown is an optional derived view, including an optional design review, never a second source of truth. No empty placeholder files. Do not edit application source unless that skill's Outputs include it.
-8. **Handoff.** Never run the next skill yourself. End with the files written, numbered open questions, and the next command.
+6. **Approval.** Never set an approval field yourself. That includes `approval.status`, `design_status`, `tasks_status`, `understand_status`, `ready_for_design`, `human_signoff`, and any other `*_status`. `approved`, `ready`, and `ready_for_design: true` are allowed only after an explicit human approval in this conversation. Silence, your own summary, a finished checklist, and a refusal ("not yet", "leave it in draft") are not approval. Without that message, stop and ask. A material change after approval resets that status to draft.
+7. **Scope.** Write only the files listed in that skill's Outputs. Do not create an extra contract under another name. Markdown is an optional derived view, including an optional design review, never a second source of truth. No empty placeholder files. Do not edit application source unless that skill's Outputs include it and its approval gate is already open. `tasks_status: draft` is a closed gate: no source edits and no queued `/implement`.
+8. **Contracts.** Use the feature id exactly as given. Do not rename it or invent a second id. Write the exact Output paths. Write every required file before you say the step is done; finishing with a missing file is not done. YAML must parse: quote strings that contain a colon or another special character, and use a block scalar (`|`) for multi-line text. An acceptance criterion id matches `^AC-[0-9]+$` (for example `AC-001`). The sentence goes in `given_when_then`, not in the id.
+9. **Handoff.** Never run the next skill yourself. End with the files written, numbered open questions, and the next command. Do not say the step is done before those files exist.
 
 ## SPEC stays product-level
 
@@ -87,6 +88,7 @@ Hooks may **only** summarize, generate contracts, checkpoint state, or trim cont
 - Horizontal whole-system passes (all DB → all APIs → all UI).
 - Editing derived `AGENTS.md` / `SKILL.md` mirrors instead of the canonical source under `core/`.
 - Marking `artifacts/SPEC.md` approved — the human owns that.
+- Setting `approval.status`, `design_status`, `tasks_status`, `understand_status`, `ready_for_design`, or `human_signoff` to approved or ready without an explicit human approval in this conversation.
 - Invoking deprecated `/feature-*` skills for new work — use `/design`.
 - Prefer `/tasksplit` and `/implement` for new work. `/tdd` and `/learn` remain as aliases for one release.
 
