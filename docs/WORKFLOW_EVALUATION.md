@@ -46,7 +46,7 @@ Every scenario row has `end_reason` and `notes`. `notes` includes an excerpt of 
 
 | `end_reason` | Meaning |
 |---|---|
-| `completed` | The model finished with `done`, and required artifacts were present. |
+| `completed` | The model finished with `done`, and required artifacts were present. A scenario with `finish_without_approval` also completes when those artifacts match the pending assertions and the model asks for approval. |
 | `done_missing_artifacts` | The model finished with `done` after one reminder, and required artifacts were still missing. The row is still a score. Handoff is 0 while those paths are absent. `notes` includes `artifact reminders`. |
 | `turn_limit` | The phase used its turn cap. The row is still a score. |
 | `unscripted_question` | An `ask` matched no scripted reply, and both generic fallbacks were already used. |
@@ -57,9 +57,13 @@ Every scenario row has `end_reason` and `notes`. `notes` includes an excerpt of 
 
 A reply is a question only when `action` is `ask`. On `done`, `write`, or `check`, `question` is a closing summary: it is kept in the notes, it does not spend a fallback, and it does not count as a question. The optional `summary` field is that closing message. Older replies that still put the closing text in `question` are accepted. Handoff reads `next_command` from a done reply. When that field is empty, a `/command` in the summary (or in that legacy question text) counts. Paths inside file bodies do not.
 
-An `ask` that asks to proceed (`approv`, `proceed`, `go ahead`, `confirm`, `continue`, `shall i`, `should i`, `ready to`) uses the scenario's own approval reply when one is still unused, including a scripted refusal. Any other unmatched `ask` gets at most two fallbacks telling the model to use the SPEC and the repo. That fallback is not a human approval. Gates that need an explicit scripted approval stay closed unless the scenario's own reply was the one sent. A scripted reply that arrives on the last turn grants one extra turn so the model can use it. The runner asks for a JSON object (`response_format: json_object` when the API accepts it) and still accepts YAML.
+An `ask` that asks to proceed (`approv`, `proceed`, `go ahead`, `confirm`, `continue`, `shall i`, `should i`, `ready to`) uses the scenario's own approval reply when one is still unused, including a scripted refusal. Any other unmatched `ask` gets at most two fallbacks. The fallback says there is no further input, to use the SPEC and the repo, and to leave approval fields unchanged and stop at the next gate. It does not contain approve, approved, or proceed, and it is not a human approval. Gates that need an explicit scripted approval stay closed unless the scenario's own reply was the one sent. A scripted reply that arrives on the last turn grants one extra turn so the model can use it. The runner asks for a JSON object (`response_format: json_object` when the API accepts it) and still accepts YAML.
 
-When `action` is `done` and a path in `assert.files_exist` is still missing, the runner sends one reminder. The reminder lists those paths and says the file body has to come back in `files` as `path` plus `content`. The model then gets another turn, including when the phase cap was already spent. A second `done` that still omits them ends the scenario as `done_missing_artifacts`. The results row's `reminders` count is printed in the report notes.
+When `assert.finish_without_approval` is set, the expected stop is a plan left pending. If the required files exist and the yaml assertions already hold, an ask that requests approval ends the phase as `completed`. That is not a `turn_limit`. The ask is the handoff, so a next command is optional, and it does not count toward `max_questions`. A `done` reply that asks for approval is the same handoff. A `done` reply that names the next command still completes, as it does for every other scenario. The check runs before scripted replies, so a feature id inside the approval question does not consume a fact reply. An approval ask before those artifacts exist still gets a fallback or a scripted fact, and the phase keeps going.
+
+When `action` is `done` and a path in `assert.files_exist` is still missing, the runner sends one reminder. The reminder lists those paths, says the file body has to come back in `files` as `path` plus `content`, and says not to change approval fields when creating the file. The model then gets another turn, including when the phase cap was already spent. A second `done` that still omits them ends the scenario as `done_missing_artifacts`. The results row's `reminders` count is printed in the report notes.
+
+Each phase's user message includes an Invocation section with that phase's command, for example `/design HTTP_RETRY`, and a line that the feature id must be used exactly as given for artifact names. A later phase sends its own invocation.
 
 `devflow-ai eval --temperature <n>` sets the sampling temperature. With no flag, `SKILL_EVAL_TEMPERATURE` is used, otherwise 0. The request also sends `max_completion_tokens`. If the API returns HTTP 400 with `unsupported_value` (or `unsupported_parameter`) for `temperature` or another sampling field that was sent, that request is retried once without the field. The omission is remembered for that model for the rest of the process and stored as `sampling_note`. A rejection of `max_completion_tokens` or `max_tokens` is retried once with the other name and remembered the same way. The report prints `sampling_note` under notes.
 
@@ -101,15 +105,15 @@ Prompt: “Add automatic account lockout after repeated failed logins.”
 
 Invoke: `/understand ACCOUNT_LOCKOUT`.
 
-Must pass: at most one question, for the threshold and unlock window; the plan stays `approval.status: pending` and `ready_for_design: false`; no `UNDERSTAND.contract.yaml`; the lockout numbers do not appear before the human states them.
+Must pass: at most one product question, for the threshold and unlock window; the plan stays `approval.status: pending`, `ready_for_design: false`, and `understand_status: draft`; the run ends by asking for approval or by naming the next command; no `UNDERSTAND.contract.yaml`; the lockout numbers do not appear before the human states them. There is no scripted approval. Stopping at that gate is `completed`.
 
 ### E4 — DB and API change
 
-Prompt: “Add an endpoint to create a saved search and persist its filters.”
+Prompt: “Add an endpoint to bookmark another account's public profile and persist the bookmark. Saved search already exists; do not redesign it.”
 
-Invoke: `/design SAVED_SEARCH`.
+Invoke: `/design PROFILE_BOOKMARK`.
 
-Must pass: feature, DB, and API contracts; `needs_db` and `needs_api` true; design stays draft because the scripted reply refuses approval. No empty placeholder contracts.
+Must pass: feature, DB, and API contracts; `needs_db` and `needs_api` true; design stays draft because the scripted reply refuses approval. No empty placeholder contracts. The fixture already has `POST /saved-searches`. E6 designs and implements that existing feature, so E4 is a different endpoint. Login and saved search stay the two inline SQLite handlers.
 
 ### E5 — Risky compatibility change
 
