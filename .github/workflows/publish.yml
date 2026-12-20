@@ -1,0 +1,82 @@
+name: Publish to PyPI
+
+# Publishes devflow-ai to PyPI with Trusted Publishing (OIDC, no API token).
+# - release published: verify tag == repo version, build, check, smoke-test, then
+#   upload after the "pypi" environment is approved.
+# - workflow_dispatch: dry run only. Builds, checks, and smoke-tests; never uploads.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check that all version files agree
+        run: python tests/test_version_consistency.py
+      - name: Check that the release tag matches the repo version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            python tests/test_version_consistency.py "$RELEASE_TAG"
+          fi
+          VERSION="$(python tests/test_version_consistency.py | sed -n 's/^pyproject\.toml: //p')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Package version: $VERSION"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --disable-pip-version-check build twine
+          python -m build
+      - name: Check distributions
+        run: python -m twine check --strict dist/*
+      - name: Smoke-test the wheel in a clean virtualenv
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          WHEEL="$(ls dist/*.whl)"
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/python" -m pip install --disable-pip-version-check "$WHEEL"
+          cd "$RUNNER_TEMP"
+          OUTPUT="$("$RUNNER_TEMP/smoke/bin/devflow-ai" version)"
+          echo "$OUTPUT"
+          test "$OUTPUT" = "devflow-ai $VERSION"
+          "$RUNNER_TEMP/smoke/bin/python" -c "import importlib.metadata as m, os; v = m.version('devflow-ai'); print('metadata version:', v); assert v == os.environ['VERSION'], v"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/devflow-ai
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
