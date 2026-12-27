@@ -3,12 +3,22 @@ name: Publish to PyPI
 # Publishes devflow-ai to PyPI with Trusted Publishing (OIDC, no API token).
 # - release published: verify tag == repo version, build, check, smoke-test, then
 #   upload after the "pypi" environment is approved.
-# - workflow_dispatch: dry run only. Builds, checks, and smoke-tests; never uploads.
+# - workflow_dispatch: build/smoke-test by default; set upload_to_pypi to retry upload
+#   after fixing the trusted publisher (see docs/PYPI_TRUSTED_PUBLISHING.md).
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      upload_to_pypi:
+        description: Upload to PyPI (trusted publishing + pypi environment approval)
+        type: boolean
+        default: false
+      ref:
+        description: Git ref to build (e.g. refs/tags/2.0.0 or main)
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -21,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -66,7 +77,9 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: >
+      (github.event_name == 'release' && github.event.action == 'published')
+      || (github.event_name == 'workflow_dispatch' && inputs.upload_to_pypi)
     runs-on: ubuntu-latest
     environment:
       name: pypi

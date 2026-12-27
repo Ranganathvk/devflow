@@ -19,6 +19,7 @@ Guides for using and extending **devflow**.
 | [../core/skills/README.md](../core/skills/README.md) | Skill catalog and paths |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to change the framework |
 | [WORKFLOW_EVALUATION.md](WORKFLOW_EVALUATION.md) | Skill evals, `validate` / `tokens`, and the new-model refresh |
+| [PYPI_TRUSTED_PUBLISHING.md](PYPI_TRUSTED_PUBLISHING.md) | PyPI OIDC publisher settings and 2.x upload recovery |
 | [../installer/README.md](../installer/README.md) | Install and sync scripts |
 
 ## Legacy redirects
