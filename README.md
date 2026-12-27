@@ -451,7 +451,7 @@ devflow/
 
 ## Status
 
-**v1** — Dev Loop, CLI (`devflow-ai cursor|claude|copilot install`), and multi-agent sync are in place. See [artifacts/SPEC.md](artifacts/SPEC.md).
+**2.0.0 (workflow v2)** — Bounded skills, contract handoffs, `/tasksplit` + `/change`, CLI (`devflow-ai`), Cursor/Claude plugin marketplace, and PyPI (`devflow-ai`). See [CHANGELOG.md](CHANGELOG.md) and [artifacts/SPEC.md](artifacts/SPEC.md).
 
 ## Contributing
 
